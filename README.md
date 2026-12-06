@@ -7,6 +7,10 @@ viento cruzado, riesgo de tormenta con granizo, nieve/hielo y niebla. Para decid
 
 > **Estado:** en desarrollo (fase 4 completada del [ROADMAP](docs/ROADMAP.md)): búsqueda, rutas alternativas, riesgo por tramo a la hora de paso, selector de hora, avisos oficiales de AEMET/Meteoalarm y PWA. Galería de componentes en `/dev/gallery/`.
 
+La comparación explica qué cambia al elegir otra ruta: riesgo meteorológico previsto y tiempo extra frente a la más rápida.
+Si la previsión no cubre toda la comparación, la salida queda lejos o se usa una copia sin conexión, lo indica en vez de
+destacar una ruta. Los avisos oficiales siguen separados: menor riesgo previsto no significa que la carretera sea segura.
+
 Proyecto personal, sin monetización, con coste 0 €. Ámbito inicial: España.
 
 ## Stack
@@ -24,7 +28,7 @@ packages/shared     Tipos, esquemas Zod, tokens de diseño
 
 ## Desarrollo
 
-Requisitos: Node ≥ 22 (CI usa la versión de `.nvmrc`) y pnpm 10.
+Requisitos: Node ≥ 24 (CI usa la versión de `.nvmrc`) y pnpm 10.
 
 ```sh
 pnpm install

@@ -128,7 +128,7 @@ Reglas de honestidad:
 
 ### Pantallas / estados
 1. **Inicio**: mapa a pantalla completa, buscador origen/destino, día y hora de salida (por defecto "ahora").
-2. **Resultados**: hasta 3 rutas como tarjetas (duración, km, peor tramo, icono del factor dominante) + mapa con rutas coloreadas.
+2. **Resultados**: hasta 3 rutas (duración, km, peor tramo y factor dominante) + mapa con rutas coloreadas. El resumen de la salida explica la diferencia de riesgo previsto y tiempo frente a la ruta más rápida cuando hay datos comparables. Con previsión incompleta, orientativa, sin conexión o con aviso oficial en la primera ruta, muestra esa limitación. No elige ruta por el usuario.
 3. **Detalle de ruta**: línea de tiempo/perfil con riesgo a lo largo del km, lista de puntos críticos con hora, causa y valores.
 4. **Estados vacío/error/parcial**: proveedor caído, sin cobertura de avisos, previsión fuera de horizonte, 429.
 

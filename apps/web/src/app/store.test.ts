@@ -250,6 +250,58 @@ describe('store: previsión en dos fases', () => {
     });
   });
 
+  it('repetir una consulta usa el TTL del caché, no el mapa en memoria de la búsqueda anterior', async () => {
+    let now = NOW;
+    const getHourly = vi.fn(async (cs: readonly WeatherCell[]) => ({
+      ok: true as const,
+      value: cs.map((c) => ({ ...shortSeries(c.key, 180), fetchedAtMs: now })),
+    }));
+    await createRoot(async (dispose) => {
+      const base = services(async () => ({ ok: true, value: [route()] }));
+      const s = createAppStore(
+        { ...base, weather: { id: 'w', getHourly } },
+        { now: () => now, cache: new WeatherCache(() => now, 30 * 60_000, false) },
+      );
+      s.setFrom(A);
+      s.setTo(B);
+      await s.load();
+      await s.load();
+      expect(getHourly).toHaveBeenCalledOnce();
+      now += 31 * 60_000;
+      await s.load();
+      expect(getHourly).toHaveBeenCalledTimes(2);
+      dispose();
+    });
+  });
+
+  it('una ampliación abortada no tapa la siguiente ni borra su estado pendiente', async () => {
+    const expansions: ((result: Result<HourlyWeather[]>) => void)[] = [];
+    const getHourly = (cs: readonly WeatherCell[], opts: { forecastDays?: number }) =>
+      opts.forecastDays === 7
+        ? new Promise<Result<HourlyWeather[]>>((resolve) => expansions.push(resolve))
+        : Promise.resolve({ ok: true as const, value: cs.map((c) => shortSeries(c.key)) });
+    await createRoot(async (dispose) => {
+      const base = services(async () => ({ ok: true, value: [route()] }));
+      const s = createAppStore(
+        { ...base, weather: { id: 'w', getHourly } },
+        { now: () => NOW, cache: new WeatherCache(() => NOW, 30 * 60_000, false) },
+      );
+      s.setFrom(A);
+      s.setTo(B);
+      await s.load();
+      s.setTo({ ...B, id: 'otro' });
+      await s.load();
+      expect(expansions).toHaveLength(2);
+      expansions[0]?.({ ok: false, error: { kind: 'aborted' } });
+      await tick();
+      s.setDepartureMs(NOW + 4 * 24 * 3_600_000);
+      expect(s.weatherPending()).toBe(true);
+      expect(expansions).toHaveLength(2);
+      expansions[1]?.({ ok: true, value: [] });
+      dispose();
+    });
+  });
+
   it('si la previsión falla y ninguna serie guardada llega a la salida: previsión caída (honesto), no «sin riesgo»', async () => {
     const cache = new WeatherCache(() => NOW, 60 * 60_000, false);
     await cache.putMany(cells().map((c) => shortSeries(c.key, 6)));

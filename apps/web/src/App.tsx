@@ -121,6 +121,16 @@ export function App(props: { services?: Services }) {
     return mergePlaces(local, photon.value, q);
   };
 
+  // En móvil hay sitio para leer la decisión cuando llegan las rutas, sin mover el foco ni reabrir al cambiar la hora.
+  createEffect(
+    on(
+      () => store.views().length,
+      (count, previous) => {
+        if (count > 0 && !previous && !desktop() && snap() === 'half') setSnap('full');
+      },
+    ),
+  );
+
   // --- Vistas derivadas ---
   const compare = createMemo<CompareRoute[]>(() =>
     store.ranked().map(({ view, ev, alerts }) => {
@@ -128,6 +138,7 @@ export function App(props: { services?: Services }) {
       const level = ev.risk.worstLevel;
       const cause = worst ? causeOf(worst, t()) : null;
       const beyond = ev.points.find((p) => p.outOfHorizon);
+      const forecastGap = ev.points.some((p) => p.risk.unknownFactors.length > 0);
       return {
         id: view.letter,
         name: view.route.name || t().route.unnamed,
@@ -138,7 +149,9 @@ export function App(props: { services?: Services }) {
         worst: level,
         ...(cause ? { cause } : {}),
         ...(beyond ? { dataUntilKm: Math.round(beyond.sample.kmFromStart) } : {}),
-        kmHigh: Math.round(ev.risk.kmAtLevel2Plus),
+        forecastGap,
+        orientative: ev.points.some((p) => p.confidence === 'low'),
+        kmHigh: forecastGap || beyond ? Math.floor(ev.risk.kmAtLevel2Plus) : Math.round(ev.risk.kmAtLevel2Plus),
         profile: ev.risk.segments,
         alerts: alerts.length,
         ...(worst && level !== 'unknown' && level > 0
@@ -370,6 +383,7 @@ export function App(props: { services?: Services }) {
             selected={store.selected() ?? undefined}
             onSelect={store.setSelected}
             loading={store.weatherPending()}
+            offline={store.offline()}
           />
 
           <Show when={worstPoint()}>

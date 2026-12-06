@@ -17,6 +17,8 @@ test('flujo completo: origen → destino → rutas con riesgo → cambiar hora s
   await expect(compareRows(page)).toHaveCount(2);
   // A las 16:40 la ruta A (Antequera) tiene rachas cruzadas: la costa (B) va primero.
   await expect(compareRows(page).first()).toContainText('A-7 · A-44');
+  await expect(page.getByText('Ruta B: menor riesgo previsto')).toBeInViewport();
+  await expect(page.getByText(/Tarda .+ más que la ruta A/)).toBeInViewport();
   await expect(page.getByText(/Racha cruzada de \d+ km\/h/).first()).toBeVisible();
   await expect(page).toHaveURL(/from=36\.7\d*.*M%C3%A1laga.*to=37\.1/);
 
@@ -26,6 +28,7 @@ test('flujo completo: origen → destino → rutas con riesgo → cambiar hora s
   for (let i = 0; i < 5; i++) await page.keyboard.press('PageUp');
   // Pasado el viento, la ruta rápida (A) vuelve a ser la primera… y sin ninguna petición nueva.
   await expect(compareRows(page).first()).toContainText('A-45 · A-92');
+  await expect(page.getByText('No se aprecia una diferencia de riesgo')).toBeVisible();
   expect(net.external.slice(before)).toEqual([]);
   await expect(page).toHaveURL(/t=\d+/);
 });
@@ -54,6 +57,8 @@ test('previsión caída: rutas sin riesgo calculado y aviso', async ({ page }) =
   await expect(compareRows(page)).toHaveCount(2);
   await expect(page.getByText('Sin previsión meteorológica ahora mismo', { exact: false })).toBeVisible();
   await expect(compareRows(page).first()).toContainText('Sin datos');
+  await expect(page.getByText('Faltan datos para comparar el riesgo')).toBeVisible();
+  await expect(page.getByText(/menor riesgo previsto/)).toHaveCount(0);
 });
 
 test('429 de la previsión: se reintenta y se informa sin romper', async ({ page }) => {

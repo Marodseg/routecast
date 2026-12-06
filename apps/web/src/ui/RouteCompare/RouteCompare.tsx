@@ -6,6 +6,7 @@ import { Icon } from '../Icon/Icon';
 import { Odometer } from '../Odometer/Odometer';
 import { RiskChip } from '../RiskChip/RiskChip';
 import { type ProfileSegment, RiskProfile } from '../RiskProfile/RiskProfile';
+import { routeDecision } from './decision';
 import s from './RouteCompare.module.css';
 
 export interface CompareRoute {
@@ -20,6 +21,9 @@ export interface CompareRoute {
   cause?: { factor: Factor; label: string };
   /** La previsión acaba antes del destino (salida tardía del último día): el nivel solo vale hasta este km. */
   dataUntilKm?: number;
+  /** Falta al menos una variable o un punto, aunque haya riesgo medible en otros tramos. */
+  forecastGap?: boolean;
+  orientative?: boolean;
   kmHigh: number;
   profile: ProfileSegment[];
   /** «17:24 · Racha cruzada de 62 km/h (racha 82)»; vacío si no hay riesgo. */
@@ -34,13 +38,54 @@ export interface RouteCompareProps {
   selected?: string;
   onSelect?: (id: string) => void;
   loading?: boolean;
+  offline?: boolean;
 }
 
 /** Comparador: tres lecturas por ruta (tiempo, peor nivel, km en riesgo alto) + perfil. Sin nota opaca. */
 export function RouteCompare(props: RouteCompareProps) {
+  const summary = () => {
+    if (props.loading) return null;
+    const copy = t().compare.decision;
+    if (props.offline) return props.routes.length > 1 ? { title: copy.offline } : null;
+    const d = routeDecision(props.routes);
+    switch (d?.kind) {
+      case 'incomplete':
+        return { title: copy.incomplete };
+      case 'orientative':
+        return { title: copy.orientative };
+      case 'warning':
+        return { title: copy.warning(d.route.id) };
+      case 'similar':
+        return {
+          title: copy.similar,
+          detail: d.hasTimeDifference ? copy.fastest(d.fastest.id, duration(d.fastest.durationMin)) : copy.similarTime,
+        };
+      case 'tradeoff':
+        return {
+          title: d.tied ? copy.tiedRisk(d.route.id) : copy.lowerRisk(d.route.id),
+          detail:
+            d.extraMinutes > 0
+              ? copy.extra(d.fastest.id, duration(d.extraMinutes))
+              : props.routes.some((r) => r.durationMin > d.route.durationMin)
+                ? copy.fastest(d.route.id, duration(d.route.durationMin))
+                : copy.similarTime,
+        };
+      default:
+        return null;
+    }
+  };
   return (
     <section class={s.compare} aria-busy={props.loading ? 'true' : undefined}>
       <h2 class="visually-hidden">{t().compare.caption}</h2>
+      <Show when={summary()}>
+        {(info) => (
+          <div class={s.decision}>
+            <span class="label">{t().compare.decision.label}</span>
+            <p class={s.decisionTitle}>{info().title}</p>
+            <Show when={info().detail}>{(detail) => <p class={s.decisionDetail}>{detail()}</p>}</Show>
+          </div>
+        )}
+      </Show>
       <div class={s.head} aria-hidden="true">
         <span class="label">{t().compare.route}</span>
         <span class="label">{t().compare.time}</span>
@@ -84,6 +129,12 @@ export function RouteCompare(props: RouteCompareProps) {
                         </span>
                       )}
                     </Show>
+                    <Show when={r.forecastGap && r.worst !== 'unknown' && r.dataUntilKm === undefined}>
+                      <span class={s.cause}>
+                        <Icon name="unknown" size={13} />
+                        {t().compare.incomplete}
+                      </span>
+                    </Show>
                     <Show when={r.dataUntilKm !== undefined}>
                       <span class={s.cause}>
                         <Icon name="unknown" size={13} />
@@ -92,9 +143,26 @@ export function RouteCompare(props: RouteCompareProps) {
                     </Show>
                   </span>
                   <span class={[s.num, s.reveal].join(' ')}>
-                    <Odometer value={String(r.kmHigh)} />
-                    <small> {t().units.km}</small>
-                    <span class="visually-hidden">{t().compare.kmHigh(r.kmHigh)}</span>
+                    <Show
+                      when={r.worst !== 'unknown' && (r.kmHigh > 0 || (!r.forecastGap && r.dataUntilKm === undefined))}
+                      fallback={
+                        <>
+                          <span aria-hidden="true">—</span>
+                          <span class="visually-hidden">{t().compare.incomplete}</span>
+                        </>
+                      }
+                    >
+                      <Show when={r.forecastGap || r.dataUntilKm !== undefined}>
+                        <span aria-hidden="true">≥</span>
+                      </Show>
+                      <Odometer value={String(r.kmHigh)} />
+                      <small> {t().units.km}</small>
+                      <span class="visually-hidden">
+                        {r.forecastGap || r.dataUntilKm !== undefined
+                          ? t().compare.kmAtLeast(r.kmHigh)
+                          : t().compare.kmHigh(r.kmHigh)}
+                      </span>
+                    </Show>
                   </span>
                 </Show>
                 <span class={s.sub}>

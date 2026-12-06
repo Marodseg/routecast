@@ -149,12 +149,18 @@ export function createAppStore(services: Services, opts: StoreOptions = {}) {
   /** Pide rutas y previsión para el par origen/destino actual. Cancela lo anterior. */
   async function load(): Promise<void> {
     ctrl?.abort();
+    // Una consulta nueva recupera las series del caché, que sí aplica el TTL.
+    // El mapa de trabajo de la consulta anterior no debe saltarse esa comprobación.
+    weather.clear();
     const a = from();
     const b = to();
     if (!a || !b) {
       batch(() => {
         setViews([]);
         setPhase('idle');
+        setExtending(false);
+        setWeatherProgress(null);
+        setOffline(false);
         setRouteError(null);
         setWeatherError(null);
         setWeatherPartial(false);
@@ -169,6 +175,8 @@ export function createAppStore(services: Services, opts: StoreOptions = {}) {
     batch(() => {
       setViews([]);
       setPhase('routing');
+      setOffline(false);
+      setExtending(false);
       setWeatherProgress(null);
       setRouteError(null);
       setWeatherError(null);
@@ -283,10 +291,8 @@ export function createAppStore(services: Services, opts: StoreOptions = {}) {
         if (!c.signal.aborted) setWeatherProgress({ done: have + done, total: routeCells.length });
       },
     });
-    if (c.signal.aborted) {
-      setExtending(false);
-      return;
-    }
+    // Una ampliación abortada no puede limpiar el estado de otra consulta.
+    if (c.signal.aborted) return;
     batch(() => {
       if (w.ok && w.value.length) {
         for (const h of w.value) weather.set(h.cell, h);

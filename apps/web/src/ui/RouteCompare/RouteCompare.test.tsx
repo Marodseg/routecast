@@ -99,6 +99,22 @@ describe('RouteCompare', () => {
     expect(screen.getByRole('button').textContent).toMatch(/Bajo.*Datos hasta km 491/);
   });
 
+  it('marca la ruta con huecos incluso si no está seleccionada, sin fingir cero km de riesgo', () => {
+    const partial = { ...routes[0], forecastGap: true, kmHigh: 0 } as CompareRoute;
+    render(() => <RouteCompare routes={[partial, routes[1] as CompareRoute]} selected="A" />);
+    const [row] = screen.getAllByRole('button');
+    expect(row?.textContent).toContain('Previsión incompleta');
+    expect(row?.textContent).not.toContain('0 km en riesgo');
+    expect(screen.getByText('Faltan datos para comparar el riesgo')).toBeTruthy();
+    expect(screen.queryByText(/menor riesgo previsto/)).toBeNull();
+  });
+
+  it('no destaca una ruta con una previsión guardada sin conexión', () => {
+    render(() => <RouteCompare routes={routes} offline />);
+    expect(screen.getByText('Sin conexión: la previsión puede estar desactualizada')).toBeTruthy();
+    expect(screen.queryByText(/menor riesgo previsto/)).toBeNull();
+  });
+
   it('sin datos no dice «sin tramos con riesgo»', () => {
     const unknown = { ...routes[1], worst: 'unknown', kmHigh: 0 } as CompareRoute;
     render(() => <RouteCompare routes={[unknown]} />);
