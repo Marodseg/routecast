@@ -87,7 +87,9 @@ Contexto de uso: proyecto personal/portfolio **sin monetización**. Si eso cambi
   `x-ratelimit-reset` (unix). Los tiempos por paso (`steps[].duration` con `way_points`) permiten la ETA por vértice.
   Los nombres de vía de autovías llegan a menudo como `-`. Códigos de error 2009 (sin ruta) / 2010 (punto fuera de la red)
   según la documentación de errores de ORS **[VERIFICAR con una respuesta real]**.
-- Desde esta red de desarrollo hubo timeouts de conexión intermitentes a `api.openrouteservice.org` (2026-10-11).
+- **URL vigente (2026-12-06):** `https://api.heigit.org/openrouteservice/v2/directions/driving-car/geojson`. El proveedor
+  [retiró el dominio anterior el 24 de noviembre de 2026](https://ask.openrouteservice.org/t/url-api-openrouteservice-org-removed/8189)
+  y confirma que las claves existentes funcionan en el nuevo.
 
 ### AEMET OpenData
 - Clave gratuita en https://opendata.aemet.es/centrodedescargas/altaUsuario. **Solo en servidor.**

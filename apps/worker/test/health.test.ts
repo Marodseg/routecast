@@ -11,7 +11,7 @@ const raw = (n: string) => readFileSync(join(FX, n));
 const META = 'https://opendata.aemet.es/opendata/api/avisos_cap/ultimoelaborado/area/:area';
 const DATA = 'https://opendata.aemet.es/opendata/sh/:id';
 const ATOM = 'https://feeds.meteoalarm.org/feeds/meteoalarm-legacy-atom-spain';
-const ORS = 'https://api.openrouteservice.org/v2/directions/driving-car/geojson';
+const ORS = 'https://api.heigit.org/openrouteservice/v2/directions/driving-car/geojson';
 
 const server = setupServer();
 beforeAll(() => server.listen({ onUnhandledFrame: 'error' }));

@@ -128,7 +128,7 @@ const atom = await fetch('https://feeds.meteoalarm.org/feeds/meteoalarm-legacy-a
 });
 if (atom.ok) writeFileSync(new URL('meteoalarm-spain.atom', FIXTURES), await atom.text());
 await wait(1600);
-const ors = await fetch('https://api.openrouteservice.org/v2/directions/driving-car/geojson', {
+const ors = await fetch('https://api.heigit.org/openrouteservice/v2/directions/driving-car/geojson', {
   method: 'POST',
   signal: AbortSignal.timeout(20_000),
   headers: {

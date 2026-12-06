@@ -164,7 +164,7 @@ describe('fetchMeteoalarmSpain', () => {
 });
 
 describe('OrsRouting (fixture real)', () => {
-  const URL_ = 'https://api.openrouteservice.org/v2/directions/driving-car/geojson';
+  const URL_ = 'https://api.heigit.org/openrouteservice/v2/directions/driving-car/geojson';
 
   it('tres rutas con tiempos acumulados coherentes y la clave en Authorization', async () => {
     let auth: string | null = null;

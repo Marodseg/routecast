@@ -83,7 +83,7 @@ export class OrsRouting implements RoutingProvider {
       ...(alt > 0 ? { alternative_routes: { target_count: alt + 1, weight_factor: 1.6, share_factor: 0.6 } } : {}),
     };
     const res = await getJson(
-      `${this.#o.baseUrl ?? 'https://api.openrouteservice.org'}/v2/directions/driving-car/geojson`,
+      `${this.#o.baseUrl ?? 'https://api.heigit.org/openrouteservice'}/v2/directions/driving-car/geojson`,
       {
         schema: OrsResponse,
         signal: opts.signal,
