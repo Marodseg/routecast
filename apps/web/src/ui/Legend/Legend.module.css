@@ -31,9 +31,20 @@
 
 .list {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(130px, 1fr));
-  gap: var(--space-2) var(--space-3);
+  gap: var(--space-2);
   padding-bottom: var(--space-3);
+}
+
+.list li {
+  display: grid;
+  grid-template-columns: 7rem minmax(0, 1fr);
+  align-items: start;
+  gap: var(--space-2);
+  font-size: var(--text-sm);
+}
+
+.list li > :first-child {
+  justify-self: start;
 }
 
 .note {

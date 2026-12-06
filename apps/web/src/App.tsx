@@ -1,8 +1,20 @@
 import { LOW_CONFIDENCE_AFTER_MS } from '@routecast/core';
 import type { Place } from '@routecast/shared';
-import { batch, createEffect, createMemo, createSignal, Match, on, onCleanup, onMount, Show, Switch } from 'solid-js';
+import {
+  batch,
+  createEffect,
+  createMemo,
+  createSignal,
+  For,
+  Match,
+  on,
+  onCleanup,
+  onMount,
+  Show,
+  Switch,
+} from 'solid-js';
 import s from './App.module.css';
-import { causeOf, explainFactor, horizonNote, partialNote } from './app/explain';
+import { causeOf, explainFactor, hazardLabel, horizonNote, partialNote, routeHazards } from './app/explain';
 import { loadGazetteer, mergePlaces, searchGazetteer } from './app/gazetteer';
 import { createServices, type Services } from './app/services';
 import { createAppStore } from './app/store';
@@ -137,6 +149,11 @@ export function App(props: { services?: Services }) {
   );
 
   // --- Vistas derivadas ---
+  const hazardsByRoute = createMemo(
+    () => new Map(store.evaluated().map(({ view, ev }) => [view.letter, routeHazards(ev.points)])),
+  );
+  const selectedHazards = () => hazardsByRoute().get(store.selectedEval()?.view.letter ?? '') ?? [];
+
   const compare = createMemo<CompareRoute[]>(() =>
     store.ranked().map(({ view, ev, alerts }) => {
       const worst = ev.risk.worstPoint === null ? undefined : ev.points[ev.risk.worstPoint];
@@ -153,6 +170,11 @@ export function App(props: { services?: Services }) {
         arrival: localWhen(store.departureMs() + view.route.durationS * 1000, store.departureMs(), t().locale),
         worst: level,
         ...(cause ? { cause } : {}),
+        hazards: (hazardsByRoute().get(view.letter) ?? []).map(({ factor, level, point }) => ({
+          factor,
+          level,
+          label: hazardLabel(factor, point, t()),
+        })),
         ...(beyond ? { dataUntilKm: Math.round(beyond.sample.kmFromStart) } : {}),
         forecastGap,
         expired: store.expiredRoutes().has(view.letter),
@@ -432,8 +454,22 @@ export function App(props: { services?: Services }) {
             onSelect={store.setSelected}
             loading={store.weatherPending()}
             offline={store.offline()}
+            onChooseTime={() => departureDial?.focus()}
             later={laterOption()}
           />
+
+          <Show when={!desktop() && snap() === 'full'}>
+            <button
+              type="button"
+              class={s.showMap}
+              onClick={() => {
+                setSnap('half');
+                queueMicrotask(() => mapEl?.focus({ preventScroll: true }));
+              }}
+            >
+              {t().compare.showMap}
+            </button>
+          </Show>
 
           <Show when={worstPoint()}>
             {(p) => (
@@ -478,6 +514,32 @@ export function App(props: { services?: Services }) {
             )}
           </Show>
 
+          <Show when={!store.weatherPending() && selectedHazards().length > 1}>
+            <section class={s.hazardDetail} aria-label={t().compare.hazardsOnRoute(store.selected() ?? '')}>
+              <h2>{t().compare.hazardsOnRoute(store.selected() ?? '')}</h2>
+              <ol>
+                <For each={selectedHazards()}>
+                  {({ factor, level, point }) => (
+                    <li>
+                      <span>
+                        <Icon name={factor} size={16} />
+                        <strong>{hazardLabel(factor, point, t())}</strong>
+                        <small>{explainFactor(point, t(), factor)}</small>
+                      </span>
+                      <RiskChip level={level} short noIcon />
+                      <p>
+                        {t().explain.at(
+                          localWhen(point.sample.etaMs, store.departureMs(), t().locale),
+                          Math.round(point.sample.kmFromStart),
+                        )}
+                      </p>
+                    </li>
+                  )}
+                </For>
+              </ol>
+            </section>
+          </Show>
+
           <Show when={!store.weatherPending() && store.selectedEval()}>
             {(e) => (
               <RiskProfile
@@ -504,7 +566,7 @@ export function App(props: { services?: Services }) {
   return (
     <main class={s.app}>
       <h1 class="visually-hidden">Routecast</h1>
-      <div class={s.mapArea} ref={mapEl}>
+      <div class={s.mapArea} ref={mapEl} tabIndex={-1}>
         <Show when={showMap()} fallback={<MapPlaceholder onActivate={() => setMapWanted(true)} />}>
           <RouteMap
             routes={mapRoutes()}

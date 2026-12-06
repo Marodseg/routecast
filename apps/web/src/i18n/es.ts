@@ -10,7 +10,17 @@ export const es = {
     levels: ['Sin riesgo', 'Precaución', 'Alto', 'Severo'],
     short: ['Bajo', 'Precaución', 'Alto', 'Severo'],
     unknown: 'Sin datos',
-    legend: 'Leyenda de riesgo',
+    legend: 'Qué significan los niveles',
+    legendIntro: 'El color indica riesgo para conducir, no la probabilidad de que llueva.',
+    legendLevels: [
+      'Sin riesgo destacado en los datos disponibles.',
+      'Algún tramo merece atención. Mira qué fenómeno y a qué hora.',
+      'Hay condiciones que pueden dificultar la conducción. Compara rutas u horas.',
+      'Hay condiciones especialmente adversas. Valora retrasar el viaje.',
+    ],
+    legendUnknown: 'No hay previsión suficiente para valorar ese tramo.',
+    legendScope:
+      'Se revisan lluvia, rachas, viento lateral, tormenta o posible granizo, nieve, hielo y visibilidad. Los avisos oficiales se muestran aparte.',
     legendNote:
       'Umbrales orientativos. «Tormenta con granizo» es un riesgo estimado, no una certeza. Consulta los avisos oficiales antes de salir.',
   },
@@ -25,11 +35,11 @@ export const es = {
   },
   /** Qué es el peligro, en una o dos palabras (junto al nivel: «Alto · Poca visibilidad»). */
   cause: {
-    rain: 'Lluvia fuerte',
+    rain: 'Lluvia',
     crosswind: 'Viento lateral',
     gust: 'Rachas de viento',
     snow: 'Nieve',
-    ice: 'Hielo',
+    ice: 'Posible hielo',
     visibility: 'Poca visibilidad',
     storm: 'Tormenta',
     hail: 'Tormenta (posible granizo)',
@@ -68,7 +78,13 @@ export const es = {
     pending: 'Calculando…',
     previous: 'Previsión anterior',
     incomplete: 'Previsión incompleta',
+    otherHazards: 'También en esta ruta',
+    hazardsOnRoute: (id: string) => `Fenómenos previstos en la ruta ${id}`,
+    changeTime: 'Cambiar hora',
+    showMap: 'Ver el mapa',
     decision: {
+      oneRoute: 'Solo hemos encontrado una ruta',
+      oneRouteDetail: 'Puedes mover la hora de salida para ver cómo cambia la previsión.',
       label: 'Para esta salida',
       lowerRisk: (id: string) => `Ruta ${id}: menor riesgo previsto`,
       tiedRisk: (id: string) => `La ruta ${id} está entre las de menor riesgo previsto`,

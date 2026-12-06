@@ -74,6 +74,33 @@ test('avisa al caducar la previsión y actualiza sin perder ruta ni hora', async
   expect(net.external.slice(before).some((u) => u.startsWith('api.open-meteo.com'))).toBe(true);
 });
 
+test('compara varios fenómenos por ruta y explica la leyenda', async ({ page }) => {
+  await mockNetwork(page, { mixedHazards: true });
+  await page.goto('/?from=36.72130,-4.42140,M%C3%A1laga&to=37.17350,-3.59953,Granada&r=A');
+  const row = compareRows(page).filter({ hasText: 'A-45 · A-92' });
+  await expect(row).toContainText('Poca visibilidad');
+  await expect(row).toContainText('Lluvia');
+  await expect(row).toContainText('Viento lateral');
+  const hazards = page.getByRole('region', { name: 'Fenómenos previstos en la ruta A' });
+  await expect(hazards).toContainText('12 mm/h');
+  await expect(hazards).toContainText('80 m');
+  await expect(hazards).toContainText('km ');
+  const legend = page.locator('details').filter({ hasText: 'Qué significan los niveles' });
+  if ((await legend.getAttribute('open')) === null) await legend.locator('summary').click();
+  await expect(legend).toContainText('no la probabilidad de que llueva');
+  await expect(legend).toContainText('Los avisos oficiales se muestran aparte');
+});
+
+test('si solo hay una ruta, explica que se puede probar otra hora', async ({ page }) => {
+  await mockNetwork(page, { routing: 'single' });
+  await page.goto('/?from=36.72130,-4.42140,M%C3%A1laga&to=37.17350,-3.59953,Granada');
+  await expect(compareRows(page)).toHaveCount(1);
+  await expect(page.getByText('Solo hemos encontrado una ruta')).toBeVisible();
+  await expect(page.getByText(/Puedes mover la hora de salida/)).toBeVisible();
+  await page.getByRole('button', { name: 'Cambiar hora' }).click();
+  await expect(page.getByRole('slider', { name: 'Hora de salida' })).toBeFocused();
+});
+
 test('la URL compartida reproduce la consulta sin teclear', async ({ page }) => {
   await mockNetwork(page);
   const t = NOW + 6 * 3_600_000;

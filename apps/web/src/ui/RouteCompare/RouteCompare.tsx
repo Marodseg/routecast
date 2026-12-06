@@ -23,6 +23,7 @@ export interface CompareRoute {
   dataUntilKm?: number;
   /** Falta al menos una variable o un punto, aunque haya riesgo medible en otros tramos. */
   forecastGap?: boolean;
+  hazards?: { factor: Factor; level: RiskLevel; label: string }[];
   expired?: boolean;
   orientative?: boolean;
   kmHigh: number;
@@ -40,6 +41,7 @@ export interface RouteCompareProps {
   onSelect?: (id: string) => void;
   loading?: boolean;
   offline?: boolean;
+  onChooseTime?: () => void;
   later?: { when: string; route: string; before: RiskLevel; after: RiskLevel; apply: () => void };
 }
 
@@ -48,7 +50,10 @@ export function RouteCompare(props: RouteCompareProps) {
   const summary = () => {
     if (props.loading) return null;
     const copy = t().compare.decision;
-    if (props.offline) return props.routes.length > 1 ? { title: copy.offline } : null;
+    if (props.offline) return { title: copy.offline };
+    if (props.routes.length === 1 && !props.routes[0]?.expired) {
+      return { title: copy.oneRoute, detail: copy.oneRouteDetail };
+    }
     const d = routeDecision(props.routes);
     switch (d?.kind) {
       case 'expired':
@@ -87,6 +92,11 @@ export function RouteCompare(props: RouteCompareProps) {
             <span class="label">{t().compare.decision.label}</span>
             <p class={s.decisionTitle}>{info().title}</p>
             <Show when={info().detail}>{(detail) => <p class={s.decisionDetail}>{detail()}</p>}</Show>
+            <Show when={props.routes.length === 1 && !props.offline && props.onChooseTime}>
+              <button type="button" class={s.changeTime} onClick={() => props.onChooseTime?.()}>
+                {t().compare.changeTime}
+              </button>
+            </Show>
           </div>
         )}
       </Show>
@@ -198,6 +208,20 @@ export function RouteCompare(props: RouteCompareProps) {
                   {r.via} · {r.distanceKm} {t().units.km} · {t().compare.arrival('')}
                   <Odometer value={r.arrival} />
                 </span>
+                <Show when={!props.loading && r.hazards && r.hazards.length > 1}>
+                  <span class={s.hazards}>
+                    <span class="label">{t().compare.otherHazards}</span>
+                    <For each={r.hazards?.filter((h) => h.factor !== r.cause?.factor)}>
+                      {(h) => (
+                        <span class={s.hazard}>
+                          <Icon name={h.factor} size={13} />
+                          {h.label}
+                          <span class="visually-hidden">: {t().risk.short[h.level]}</span>
+                        </span>
+                      )}
+                    </For>
+                  </span>
+                </Show>
                 <span class={s.profile}>
                   <Show when={!props.loading} fallback={<span class={s.scan} aria-hidden="true" />}>
                     <span class={s.reveal}>

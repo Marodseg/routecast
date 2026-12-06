@@ -15,7 +15,8 @@ const ZONES = JSON.parse(
 const ANTEQUERA = ZONES.find((z) => z.code === '612901')?.polygons ?? [];
 
 export interface MockOptions {
-  routing?: 'ok' | 'down';
+  routing?: 'ok' | 'down' | 'single';
+  mixedHazards?: boolean;
   weather?: 'ok' | 'down' | 'rate_limited';
   /** Ventana UTC con rachas fuertes del oeste en el entorno de Antequera (ruta A). */
   gustWindow?: [number, number];
@@ -45,7 +46,7 @@ const MALAGA = {
 };
 
 /** Previsión sintética por celda: calma salvo rachas fuertes del oeste cerca de Antequera en `gustWindow`. */
-function openMeteo(url: URL, gustWindow: [number, number]) {
+function openMeteo(url: URL, gustWindow: [number, number], mixedHazards = false) {
   const lats = (url.searchParams.get('latitude') ?? '').split(',').map(Number);
   const lngs = (url.searchParams.get('longitude') ?? '').split(',').map(Number);
   const start = Date.UTC(2026, 9, 10) / 1000;
@@ -60,14 +61,14 @@ function openMeteo(url: URL, gustWindow: [number, number]) {
       longitude: lng,
       hourly: {
         time,
-        precipitation: time.map(() => 0),
+        precipitation: time.map(() => (mixedHazards ? 12 : 0)),
         snowfall: time.map(() => 0),
         weather_code: time.map(() => 1),
         wind_speed_10m: time.map(() => 10),
         wind_gusts_10m: gust,
         wind_direction_10m: time.map(() => 290),
         temperature_2m: time.map(() => 18),
-        visibility: time.map(() => 20000),
+        visibility: time.map(() => (mixedHazards ? 80 : 20000)),
         cape: time.map(() => 0),
       },
     };
@@ -94,9 +95,9 @@ export async function mockNetwork(page: Page, o: MockOptions = {}): Promise<NetL
       return json(route, q.startsWith('m') ? MALAGA : fixture('photon-granada.json'));
     }
     if (url.host === 'valhalla1.openstreetmap.de') {
-      return o.routing === 'down'
-        ? json(route, { error: 'down' }, 503)
-        : json(route, fixture('valhalla-malaga-granada.json'));
+      if (o.routing === 'down') return json(route, { error: 'down' }, 503);
+      const result = fixture('valhalla-malaga-granada.json') as { trip: unknown; alternates: unknown[] };
+      return json(route, o.routing === 'single' ? { trip: result.trip } : result);
     }
     if (url.host === 'routing.openstreetmap.de' || url.host === 'router.project-osrm.org') {
       return o.routing === 'down'
@@ -112,7 +113,7 @@ export async function mockNetwork(page: Page, o: MockOptions = {}): Promise<NetL
           body: '',
         });
       }
-      return json(route, openMeteo(url, gustWindow));
+      return json(route, openMeteo(url, gustWindow, o.mixedHazards));
     }
     if (url.host === 'api.routecast.test' && url.pathname === '/api/warnings') {
       if (o.warnings === 'down') return json(route, { error: 'unavailable' }, 503);

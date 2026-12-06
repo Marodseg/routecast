@@ -16,18 +16,22 @@ export function Legend(props: LegendProps) {
       <summary class={s.summary}>
         <span class="label">{t().risk.legend}</span>
       </summary>
+      <p class={s.note}>{t().risk.legendIntro}</p>
       <ul class={s.list}>
         <For each={RISK_LEVEL_VALUES}>
           {(level) => (
             <li>
-              <RiskChip level={level} />
+              <RiskChip level={level} short />
+              <span>{t().risk.legendLevels[level]}</span>
             </li>
           )}
         </For>
         <li>
           <RiskChip level="unknown" />
+          <span>{t().risk.legendUnknown}</span>
         </li>
       </ul>
+      <p class={s.note}>{t().risk.legendScope}</p>
       <p class={s.note}>{t().risk.legendNote}</p>
     </details>
   );
