@@ -85,6 +85,13 @@ export const en: Dict = {
     showHazard: (hazard) => `Show on map: ${hazard}`,
     hazardsOnRoute: (id) => `Forecast hazards on route ${id}`,
     changeTime: 'Change departure time',
+    additional: {
+      search: 'Find another route',
+      searching: 'Looking for another road…',
+      none: 'The search did not find a different route.',
+      unavailable: 'We could not extend the search. Your route is still available.',
+      found: (count: number) => (count === 1 ? 'Found one more route.' : `Found ${count} more routes.`),
+    },
     showMap: 'Show map',
     decision: {
       oneRoute: 'We found only one route',

@@ -101,6 +101,38 @@ test('si solo hay una ruta, explica que se puede probar otra hora', async ({ pag
   await expect(page.getByRole('slider', { name: 'Hora de salida' })).toBeFocused();
 });
 
+test('busca otra carretera solo al pulsar y compara sin cambiar de salida', async ({ page }) => {
+  const net = await mockNetwork(page, { routing: 'single', additional: 'distinct' });
+  await page.goto('/?from=36.72130,-4.42140,M%C3%A1laga&to=37.17350,-3.59953,Granada');
+  const search = page.getByRole('button', { name: 'Buscar otra ruta' });
+  const hour = page.getByRole('slider', { name: 'Hora de salida' });
+  await expect(search).toBeVisible();
+  expect(net.external.filter((u) => u.includes('/routed-car/'))).toHaveLength(0);
+  const oldHour = await hour.getAttribute('aria-valuenow');
+  await search.click();
+  await expect(compareRows(page)).toHaveCount(2);
+  await expect(compareRows(page).filter({ hasText: 'A-45 · A-92' })).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByRole('button', { name: 'Cambiar a la ruta B' })).toBeVisible();
+  await expect(hour).toHaveAttribute('aria-valuenow', oldHour ?? '');
+  expect(net.external.filter((u) => u.includes('/routed-car/'))).toHaveLength(1);
+  expect(net.external.filter((u) => u.endsWith('/api/warnings'))).toHaveLength(2);
+});
+
+for (const additional of ['same', 'down'] as const) {
+  test(`si el otro motor devuelve ${additional}, conserva la ruta inicial`, async ({ page }) => {
+    await mockNetwork(page, { routing: 'single', ...(additional === 'down' ? { additional } : {}) });
+    await page.goto('/?from=36.72130,-4.42140,M%C3%A1laga&to=37.17350,-3.59953,Granada');
+    const search = page.getByRole('button', { name: 'Buscar otra ruta' });
+    await search.click();
+    await expect(
+      page.getByText(additional === 'down' ? /No hemos podido ampliar/ : /no ha encontrado una ruta distinta/),
+    ).toBeVisible();
+    await expect(compareRows(page)).toHaveCount(1);
+    await expect(search).toBeDisabled();
+    await expect(page.getByRole('button', { name: 'Cambiar hora' })).toBeEnabled();
+  });
+}
+
 test('cambia de carretera desde la comparación, sin cambiar hora ni pedir otras rutas', async ({ page }) => {
   const net = await mockNetwork(page);
   await page.goto('/?from=36.72130,-4.42140,M%C3%A1laga&to=37.17350,-3.59953,Granada&r=A');

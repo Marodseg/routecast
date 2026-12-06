@@ -84,6 +84,14 @@ export const es = {
     showHazard: (hazard: string) => `Ver en el mapa: ${hazard}`,
     hazardsOnRoute: (id: string) => `Fenómenos previstos en la ruta ${id}`,
     changeTime: 'Cambiar hora',
+    additional: {
+      search: 'Buscar otra ruta',
+      searching: 'Buscando otra carretera…',
+      none: 'La búsqueda no ha encontrado una ruta distinta.',
+      unavailable: 'No hemos podido ampliar la búsqueda. Tu ruta sigue disponible.',
+      found: (count: number) =>
+        count === 1 ? 'Encontrada una ruta adicional.' : `Encontradas ${count} rutas adicionales.`,
+    },
     showMap: 'Ver el mapa',
     decision: {
       oneRoute: 'Solo hemos encontrado una ruta',

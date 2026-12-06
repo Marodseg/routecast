@@ -3,6 +3,7 @@ import {
   cumulativeDistancesM,
   type Evaluation,
   evaluateRoute,
+  hasDistinctCorridor,
   LOW_CONFIDENCE_AFTER_MS,
   type RouteSample,
   type RouteWarningHit,
@@ -13,7 +14,7 @@ import {
   warningsOnRoute,
 } from '@routecast/core';
 import type { HourlyWeather, Place, RiskLevelOrUnknown, Route } from '@routecast/shared';
-import type { ProviderError, Warning } from '@routecast/shared/providers';
+import type { ProviderError, Result, Warning } from '@routecast/shared/providers';
 import { batch, createEffect, createMemo, createSignal, onCleanup, untrack } from 'solid-js';
 import { findLaterDeparture } from './departureAdvice';
 import type { Services } from './services';
@@ -46,6 +47,8 @@ export interface RouteView {
   cumM: number[];
 }
 
+export type AdditionalStatus = 'idle' | 'searching' | 'none' | 'unavailable' | 'found';
+
 export type Phase = 'idle' | 'routing' | 'weather' | 'ready' | 'error';
 
 export interface Evaluated {
@@ -76,6 +79,7 @@ export function createAppStore(services: Services, opts: StoreOptions = {}) {
   const [to, setTo] = createSignal<Place | null>(null);
   const [departureMs, setDepartureRaw] = createSignal(nextStep(clock()));
   const [views, setViews] = createSignal<RouteView[]>([]);
+  const [additionalStatus, setAdditionalStatus] = createSignal<AdditionalStatus>('idle');
   const [selected, setSelected] = createSignal<string | null>(null);
   const [phase, setPhase] = createSignal<Phase>('idle');
   const [routeError, setRouteError] = createSignal<ProviderError | null>(null);
@@ -138,7 +142,16 @@ export function createAppStore(services: Services, opts: StoreOptions = {}) {
   onCleanup(() => clearInterval(tick));
 
   let ctrl: AbortController | undefined;
-  onCleanup(() => ctrl?.abort());
+  let additionalCtrl: AbortController | undefined;
+  const cancelAdditional = () => {
+    const previous = additionalCtrl;
+    additionalCtrl = undefined;
+    previous?.abort();
+  };
+  onCleanup(() => {
+    ctrl?.abort();
+    cancelAdditional();
+  });
 
   // Con la pestaña abierta, los avisos se refrescan al caducar la caché del Worker (10 min).
   createEffect(() => {
@@ -154,6 +167,8 @@ export function createAppStore(services: Services, opts: StoreOptions = {}) {
   /** Pide rutas y previsión para el par origen/destino actual. Cancela lo anterior. */
   async function load(): Promise<void> {
     ctrl?.abort();
+    cancelAdditional();
+    setAdditionalStatus('idle');
     // Una consulta nueva recupera las series del caché, que sí aplica el TTL.
     // El mapa de trabajo de la consulta anterior no debe saltarse esa comprobación.
     weather.clear();
@@ -213,15 +228,7 @@ export function createAppStore(services: Services, opts: StoreOptions = {}) {
 
     if (!usingSaved) void saveLast({ key: queryKey(a, b), routes: res.value.slice(0, MAX_ROUTES), savedAtMs: clock() });
     // Geometría simplificada (15 m): mismas rutas con ~10× menos vértices; muestreo y mapa fluidos en rutas largas.
-    const next: RouteView[] = res.value
-      .slice(0, MAX_ROUTES)
-      .map((full) => simplifyRoute(full, 15))
-      .map((route, i) => ({
-        letter: LETTERS[i] ?? String(i + 1),
-        route,
-        samples: resample(route),
-        cumM: cumulativeDistancesM(route.geometry),
-      }));
+    const next: RouteView[] = res.value.slice(0, MAX_ROUTES).map(makeRouteView);
     batch(() => {
       setViews(next);
       setUsedProvider(res.value[0]?.provider ?? null);
@@ -232,6 +239,77 @@ export function createAppStore(services: Services, opts: StoreOptions = {}) {
     // Los avisos van en paralelo: no retrasan la previsión ni la bloquean si el Worker no responde.
     void loadWarnings(next, c.signal);
 
+    await loadWeather(next, c, false);
+  }
+
+  function makeRouteView(full: Route, i: number): RouteView {
+    const route = simplifyRoute(full, 15);
+    return {
+      letter: LETTERS[i] ?? String(i + 1),
+      route,
+      samples: resample(route),
+      cumM: cumulativeDistancesM(route.geometry),
+    };
+  }
+
+  /** Consulta opcional: la ruta actual sigue disponible y nada cambia si no hay otra carretera. */
+  async function searchAdditional(): Promise<void> {
+    const a = from();
+    const b = to();
+    const current = views()[0];
+    const request = services.additionalRoutes;
+    if (!a || !b || !current || !request || views().length !== 1 || phase() !== 'ready' || offline()) return;
+    if (additionalStatus() !== 'idle') return;
+    const search = new AbortController();
+    additionalCtrl = search;
+    setAdditionalStatus('searching');
+    const timeout = setTimeout(() => search.abort(), 12_000);
+    let res: Result<Route[]>;
+    try {
+      res = await request(a.at, b.at, current.route, search.signal);
+    } catch {
+      res = { ok: false, error: { kind: 'unavailable' } };
+    } finally {
+      clearTimeout(timeout);
+    }
+    // Cambiar el viaje o cerrar la vista invalida esta búsqueda incluso si el proveedor ignora la cancelación.
+    if (additionalCtrl !== search) return;
+    additionalCtrl = undefined;
+    if (search.signal.aborted || !res.ok) {
+      setAdditionalStatus(!search.signal.aborted && !res.ok && res.error.kind === 'no_route' ? 'none' : 'unavailable');
+      return;
+    }
+
+    const extra: Route[] = [];
+    for (const candidate of res.value.slice(0, MAX_ROUTES)) {
+      if ([current.route, ...extra].every((r) => hasDistinctCorridor(r, candidate))) extra.push(candidate);
+      if (extra.length >= MAX_ROUTES - 1) break;
+    }
+    if (!extra.length) {
+      setAdditionalStatus('none');
+      return;
+    }
+
+    // Con la cobertura ampliada se tienen que volver a comprobar los avisos; no se recomienda antes de tenerla.
+    ctrl?.abort();
+    const c = new AbortController();
+    ctrl = c;
+    const next = [current, ...extra.map((route, i) => makeRouteView(route, i + 1))];
+    for (const [k, h] of weather) {
+      if (clock() - h.fetchedAtMs >= cache.ttlMs) weather.delete(k);
+    }
+    batch(() => {
+      setAdditionalStatus('found');
+      setViews(next);
+      setPhase('weather');
+      if (services.warnings) setWarningsStatus('loading');
+      setExtending(false);
+      setWeatherProgress(null);
+      setWeatherError(null);
+      setWeatherPartial(false);
+    });
+    void saveLast({ key: queryKey(a, b), routes: next.map((v) => v.route), savedAtMs: clock() });
+    void loadWarnings(next, c.signal);
     await loadWeather(next, c, false);
   }
 
@@ -571,6 +649,7 @@ export function createAppStore(services: Services, opts: StoreOptions = {}) {
     offline,
     warningsStatus,
     usedProvider,
+    additionalStatus,
     // derivados
     evaluated,
     ranked,
@@ -591,6 +670,7 @@ export function createAppStore(services: Services, opts: StoreOptions = {}) {
     setDepartureMinutes,
     setDepartureDay,
     load,
+    searchAdditional,
     refreshWeather,
     refreshClock,
     swap: () => {

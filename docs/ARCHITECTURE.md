@@ -115,6 +115,14 @@ User-Agent/atribución según `PROVIDERS.md`, y tests con fixtures grabadas.
 Circuit breaker simple por proveedor (abre tras N fallos, semiabierto a los 60 s). Throttle ≤ 1 req/s hacia demos públicos.
 El orden y los límites son **configuración**, no código.
 
+Si el primer motor solo devuelve una ruta, «Buscar otra ruta» consulta **una vez** un motor distinto
+que tenga el circuito disponible. No se repite el mismo motor OSRM con otro servidor. Se prioriza ORS para
+trayectos de hasta 100 km; en viajes más largos, si toca ORS, se pide solo su ruta principal para no superar
+su límite de alternativas. Se conservan la ruta original y la hora. Dos trazas cuentan como distintas solo
+si ambas tienen un tramo propio sostenido fuera del corredor de la otra; ni carriles paralelos ni un
+bucle añadido deberían pasar el filtro. Se reutiliza la previsión vigente y se pide la que falte; los avisos
+se vuelven a consultar para la caja ampliada. La búsqueda se cancela al cambiar de viaje.
+
 ## 4.2 Meteo: peticiones y caché
 1. Cuantizar cada punto de muestreo a celda de 0,1° y deduplicar.
 2. Pedir en **una** petición multi-ubicación a Open-Meteo (lista `latitude`/`longitude` separada por comas), `timezone=UTC`, `timeformat=unixtime`, `forecast_days` suficiente para el horizonte pedido, `wind_speed_unit=kmh`.

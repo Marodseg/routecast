@@ -9,6 +9,9 @@ import {
 } from '@routecast/providers';
 import type {
   GeocodingProvider,
+  LatLng,
+  Result,
+  Route,
   RoutingProvider,
   WarningsProvider,
   WeatherProvider,
@@ -20,6 +23,7 @@ import type {
  */
 export interface Services {
   routing: RoutingProvider & { status?: () => { id: string; state: string }[] };
+  additionalRoutes?: (from: LatLng, to: LatLng, current: Route, signal: AbortSignal) => Promise<Result<Route[]>>;
   /** Nombre visible del proveedor de una ruta (atribución). */
   providerLabel: (providerId: string) => string;
   /** ¿La ruta viene de un proveedor de respaldo? (la UI lo indica). */
@@ -51,10 +55,26 @@ export function createServices(base: string | null = apiBase()): Services {
     { provider: new OsrmRouting({ id: 'osrm-demo', baseUrl: 'https://router.project-osrm.org' }) },
     ...(base ? [{ provider: new WorkerRouting({ baseUrl: base }) }] : []),
   ];
+  const routing = new FallbackRouting(chain);
   return {
     providerLabel: (id) => LABELS[id] ?? id,
     isFallback: (id) => id !== 'valhalla',
-    routing: new FallbackRouting(chain),
+    routing,
+    additionalRoutes: (from, to, current, signal) => {
+      // ORS solo garantiza alternativas en rutas de hasta 100 km. Por encima, se prioriza un motor público.
+      const short = current.distanceM <= 100_000;
+      const osm = ['valhalla', 'osrm-fossgis', 'osrm-demo'];
+      const order = short ? ['ors', ...osm] : [...osm, 'ors'];
+      const isOsrm = (id: string) => id.startsWith('osrm-');
+      const providerIds = order.filter((id) => id !== current.provider && !(isOsrm(id) && isOsrm(current.provider)));
+      // En viajes largos, ORS es el último recurso y se pide solo su ruta principal.
+      return routing.getAdditionalRoutes(from, to, {
+        alternatives: 2,
+        signal,
+        providerIds,
+        ...(!short ? { singleRouteProviderId: 'ors' } : {}),
+      });
+    },
     weather: new OpenMeteoWeather(),
     geocoding: new PhotonGeocoding(),
     warnings: base ? new WorkerWarnings({ baseUrl: base }) : null,

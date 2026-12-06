@@ -81,6 +81,68 @@ describe('store', () => {
     });
   });
 
+  it('amplía la comparación una sola vez, sin cambiar hora ni selección', async () => {
+    const alt: Route = {
+      ...route(),
+      provider: 'otro',
+      geometry: [A.at, { lat: 37.25, lng: -4.35 }, B.at],
+    };
+    const getRoutes = vi.fn(async () => ({ ok: true as const, value: [route()] }));
+    const svc = services(getRoutes);
+    svc.additionalRoutes = vi.fn(async () => ({
+      ok: true as const,
+      value: [{ ...route(), provider: 'otro' }, alt, { ...alt, id: 'duplicada' }],
+    }));
+    await createRoot(async (dispose) => {
+      const s = createAppStore(svc, { now: () => NOW, cache: new WeatherCache(() => NOW, 1, false) });
+      s.setFrom(A);
+      s.setTo(B);
+      await s.load();
+      const departure = s.departureMs();
+      const original = s.views()[0];
+      expect(svc.additionalRoutes).not.toHaveBeenCalled();
+      await Promise.all([s.searchAdditional(), s.searchAdditional()]);
+      expect(s.additionalStatus()).toBe('found');
+      expect(s.views().map((v) => v.letter)).toEqual(['A', 'B']);
+      expect(s.views()[0]).toBe(original);
+      expect(s.selected()).toBe('A');
+      expect(s.departureMs()).toBe(departure);
+      expect(svc.additionalRoutes).toHaveBeenCalledTimes(1);
+      expect(getRoutes).toHaveBeenCalledTimes(1);
+      dispose();
+    });
+  });
+
+  it('cancela la búsqueda adicional si cambia el destino, aunque un proveedor responda tarde', async () => {
+    const svc = services(async (_from, to) => ({
+      ok: true,
+      value: [{ ...route(), id: String(to.lng) }],
+    }));
+    let finish: ((res: Result<Route[]>) => void) | undefined;
+    let signal: AbortSignal | undefined;
+    svc.additionalRoutes = (_a, _b, _r, s) => {
+      signal = s;
+      return new Promise((resolve) => {
+        finish = resolve;
+      });
+    };
+    await createRoot(async (dispose) => {
+      const s = createAppStore(svc, { now: () => NOW, cache: new WeatherCache(() => NOW, 1, false) });
+      s.setFrom(A);
+      s.setTo(B);
+      await s.load();
+      const pending = s.searchAdditional();
+      s.setTo({ ...B, at: { ...B.at, lng: -4.8 } });
+      await s.load();
+      expect(signal?.aborted).toBe(true);
+      finish?.({ ok: true, value: [] });
+      await pending;
+      expect(s.views().map((v) => v.route.id)).toEqual(['-4.8']);
+      expect(s.additionalStatus()).toBe('idle');
+      dispose();
+    });
+  });
+
   it('la hora de salida se acota al horizonte (URL manipulada) y nunca queda en el pasado', () => {
     createRoot((dispose) => {
       let now = NOW;

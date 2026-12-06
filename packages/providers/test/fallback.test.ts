@@ -61,6 +61,27 @@ describe('FallbackRouting', () => {
     expect(b.calls).toBe(0);
   });
 
+  it('busca en un único motor distinto, respetando circuitos abiertos y el límite de alternativas', async () => {
+    const a = fake('actual', ['ok']);
+    const b = fake('abierto', [{ kind: 'rate_limited', retryAfterS: 30 }]);
+    const c = fake('elegido', ['ok']);
+    const d = fake('no consultado', ['ok']);
+    const breaker = new CircuitBreaker(1, 60_000, clock());
+    breaker.failure();
+    const routing = new FallbackRouting(
+      [{ provider: a }, { provider: b, breaker }, { provider: c }, { provider: d }],
+      clock(),
+    );
+    const res = await routing.getAdditionalRoutes(P, P, {
+      providerIds: ['abierto', 'elegido', 'no consultado'],
+      signal: signal(),
+      alternatives: 2,
+      singleRouteProviderId: 'elegido',
+    });
+    expect(res.ok && res.value[0]?.provider).toBe('elegido');
+    expect([a.calls, b.calls, c.calls, d.calls]).toEqual([0, 0, 1, 0]);
+  });
+
   it('todos fallan → devuelve el último error', async () => {
     const r = await new FallbackRouting(
       [

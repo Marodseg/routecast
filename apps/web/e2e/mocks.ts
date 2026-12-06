@@ -16,6 +16,7 @@ const ANTEQUERA = ZONES.find((z) => z.code === '612901')?.polygons ?? [];
 
 export interface MockOptions {
   routing?: 'ok' | 'down' | 'single';
+  additional?: 'distinct' | 'down';
   mixedHazards?: boolean;
   visibilityOnly?: boolean;
   weather?: 'ok' | 'down' | 'rate_limited';
@@ -101,9 +102,38 @@ export async function mockNetwork(page: Page, o: MockOptions = {}): Promise<NetL
       return json(route, o.routing === 'single' ? { trip: result.trip } : result);
     }
     if (url.host === 'routing.openstreetmap.de' || url.host === 'router.project-osrm.org') {
-      return o.routing === 'down'
-        ? json(route, { code: 'Down' }, 503)
-        : json(route, fixture('osrm-malaga-granada.json'));
+      if (o.routing === 'down' || o.additional === 'down') return json(route, { code: 'Down' }, 503);
+      const result = fixture('osrm-malaga-granada.json') as { code: string; routes: unknown[] };
+      if (o.additional !== 'distinct') return json(route, result);
+      // Se reutiliza una geometría real de la ruta costera grabada con ORS, en formato OSRM.
+      const ors = fixture('ors-malaga-granada.json') as {
+        features: {
+          geometry: { coordinates: number[][] };
+          properties: { summary: { distance: number; duration: number } };
+        }[];
+      };
+      const feature = ors.features[1];
+      if (!feature) throw new Error('falta la geometría costera del fixture');
+      const { distance, duration } = feature.properties.summary;
+      const n = feature.geometry.coordinates.length - 1;
+      return json(route, {
+        ...result,
+        routes: [
+          ...result.routes,
+          {
+            distance,
+            duration,
+            geometry: feature.geometry,
+            legs: [
+              {
+                summary: 'A-7, A-44',
+                distance,
+                annotation: { duration: Array.from({ length: n }, () => duration / n) },
+              },
+            ],
+          },
+        ],
+      });
     }
     if (url.host === 'api.open-meteo.com') {
       if (o.weather === 'down') return json(route, { error: true, reason: 'down' }, 500);

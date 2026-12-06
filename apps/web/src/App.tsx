@@ -124,11 +124,13 @@ export function App(props: { services?: Services }) {
   );
 
   createEffect(() => {
+    // El orden de una búsqueda adicional no se puede reproducir al abrir el enlace.
+    const shareableRoute = store.additionalStatus() === 'found' ? undefined : store.selected();
     const q = writeUrl({
       ...(store.from() ? { from: store.from() as Place } : {}),
       ...(store.to() ? { to: store.to() as Place } : {}),
       departureMs: store.departureMs(),
-      ...(store.selected() ? { route: store.selected() as string } : {}),
+      ...(shareableRoute ? { route: shareableRoute } : {}),
     });
     try {
       globalThis.history?.replaceState(null, '', `${globalThis.location.pathname}${q}`);
@@ -473,6 +475,8 @@ export function App(props: { services?: Services }) {
             offline={store.offline()}
             officialWarningsReady={store.warningsStatus() === 'ok'}
             onChooseTime={() => departureDial?.focus()}
+            additionalStatus={store.additionalStatus()}
+            onSearchAdditional={services.additionalRoutes ? store.searchAdditional : undefined}
             later={laterOption()}
           />
 

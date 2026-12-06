@@ -314,3 +314,25 @@
   border-top: 1px solid var(--rule);
   font-size: var(--text-sm);
 }
+
+.singleActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.additionalStatus:has(p) {
+  margin-bottom: var(--space-2);
+  color: var(--ink-muted);
+  font-size: var(--text-sm);
+}
+
+.additionalStatus p {
+  margin: 0;
+}
+
+.singleActions button[aria-disabled="true"] {
+  color: var(--ink-muted);
+  border-color: var(--rule);
+  cursor: default;
+}

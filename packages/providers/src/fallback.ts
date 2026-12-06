@@ -130,15 +130,42 @@ export class FallbackRouting implements RoutingProvider {
       if (!e.breaker.canTry()) continue;
       await e.throttle.wait(opts.signal);
       if (opts.signal.aborted) return err({ kind: 'aborted' });
-      const res = await e.provider.getRoutes(from, to, opts);
-      if (res.ok) {
-        e.breaker.success();
-        return res;
-      }
-      if (!RETRYABLE.has(res.error.kind)) return res;
-      e.breaker.failure(res.error.kind === 'rate_limited' ? res.error.retryAfterS : undefined);
+      const res = await this.#request(e, from, to, opts);
+      if (res.ok || !RETRYABLE.has(res.error.kind)) return res;
       last = res.error;
     }
     return err(last);
+  }
+
+  /** Búsqueda explícita: un solo proveedor disponible, sin recorrer otra vez toda la cadena. */
+  async getAdditionalRoutes(
+    from: LatLng,
+    to: LatLng,
+    opts: { alternatives: number; signal: AbortSignal; providerIds: readonly string[]; singleRouteProviderId?: string },
+  ): Promise<Result<Route[]>> {
+    const entry = opts.providerIds
+      .map((id) => this.#chain.find((e) => e.provider.id === id))
+      .find((e) => e?.breaker.canTry());
+    if (!entry) return err({ kind: 'unavailable' });
+    await entry.throttle.wait(opts.signal);
+    if (opts.signal.aborted) return err({ kind: 'aborted' });
+    return this.#request(entry, from, to, {
+      signal: opts.signal,
+      alternatives: entry.provider.id === opts.singleRouteProviderId ? 0 : opts.alternatives,
+    });
+  }
+
+  async #request(
+    e: Required<FallbackEntry>,
+    from: LatLng,
+    to: LatLng,
+    opts: { alternatives: number; signal: AbortSignal },
+  ): Promise<Result<Route[]>> {
+    const res = await e.provider.getRoutes(from, to, opts);
+    if (res.ok || res.error.kind === 'no_route') e.breaker.success();
+    else if (RETRYABLE.has(res.error.kind)) {
+      e.breaker.failure(res.error.kind === 'rate_limited' ? res.error.retryAfterS : undefined);
+    }
+    return res;
   }
 }

@@ -87,6 +87,9 @@ Contexto de uso: proyecto personal/portfolio **sin monetización**. Si eso cambi
   `x-ratelimit-reset` (unix). Los tiempos por paso (`steps[].duration` con `way_points`) permiten la ETA por vértice.
   Los nombres de vía de autovías llegan a menudo como `-`. Códigos de error 2009 (sin ruta) / 2010 (punto fuera de la red)
   según la documentación de errores de ORS **[VERIFICAR con una respuesta real]**.
+- **Búsqueda bajo demanda (2026-12-06):** la app prioriza ORS para trayectos de hasta 100 km; si solo queda ORS
+  para un viaje mayor, pide su ruta principal. La [documentación oficial de restricciones](https://openrouteservice.org/restrictions/)
+  sigue publicando 100 km como límite para alternativas.
 - **URL vigente (2026-12-06):** `https://api.heigit.org/openrouteservice/v2/directions/driving-car/geojson`. El proveedor
   [retiró el dominio anterior el 24 de noviembre de 2026](https://ask.openrouteservice.org/t/url-api-openrouteservice-org-removed/8189)
   y confirma que las claves existentes funcionan en el nuevo.

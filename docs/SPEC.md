@@ -51,6 +51,7 @@ Caso estrella: "Por la A-92 hay rachas de 80 km/h sobre las 17:00 y por la A-44 
 | F13 | Estados de degradación visibles ("sin datos de viento en este tramo") | Must |
 | F14 | Compartir ruta por URL (estado en query string, sin servidor) | Should |
 | F15 | PWA offline-shell + última ruta en IndexedDB | Could |
+| F16 | Buscar otra carretera bajo demanda cuando el primer motor devuelve una sola ruta | Should |
 
 ## 5. Requisitos no funcionales
 

@@ -1,5 +1,6 @@
 import type { Factor, RiskLevel, RiskLevelOrUnknown } from '@routecast/shared';
 import { For, Show } from 'solid-js';
+import type { AdditionalStatus } from '../../app/store';
 import { t } from '../../i18n';
 import { duration } from '../../lib/format';
 import { Icon } from '../Icon/Icon';
@@ -43,12 +44,16 @@ export interface RouteCompareProps {
   offline?: boolean;
   officialWarningsReady?: boolean;
   onChooseTime?: () => void;
+  additionalStatus?: AdditionalStatus;
+  onSearchAdditional?: () => Promise<void>;
   later?: { when: string; route: string; before: RiskLevel; after: RiskLevel; apply: () => void };
 }
 
 /** Comparador: tres lecturas por ruta (tiempo, peor nivel, km en riesgo alto) + perfil. Sin nota opaca. */
 export function RouteCompare(props: RouteCompareProps) {
   let choiceSummary: HTMLParagraphElement | undefined;
+  let compareHeading: HTMLHeadingElement | undefined;
+  const searchStatus = () => props.additionalStatus ?? 'idle';
   const picked = () => props.routes.find((r) => r.id === props.selected);
   const summary = () => {
     if (props.loading) return null;
@@ -90,7 +95,24 @@ export function RouteCompare(props: RouteCompareProps) {
   };
   return (
     <section class={s.compare} aria-busy={props.loading ? 'true' : undefined}>
-      <h2 class="visually-hidden">{t().compare.caption}</h2>
+      <h2
+        class="visually-hidden"
+        tabIndex={-1}
+        ref={(el) => {
+          compareHeading = el;
+        }}
+      >
+        {t().compare.caption}
+      </h2>
+      <div role="status" class={s.additionalStatus}>
+        {(() => {
+          const state = searchStatus();
+          const copy = t().compare.additional;
+          if (state === 'found') return <span class="visually-hidden">{copy.found(props.routes.length - 1)}</span>;
+          if (state === 'idle') return null;
+          return <p>{copy[state]}</p>;
+        })()}
+      </div>
       <Show when={summary()}>
         {(info) => (
           <div class={s.decision}>
@@ -146,9 +168,33 @@ export function RouteCompare(props: RouteCompareProps) {
               )}
             </Show>
             <Show when={props.routes.length === 1 && !props.offline && props.onChooseTime}>
-              <button type="button" class={s.changeTime} onClick={() => props.onChooseTime?.()}>
-                {t().compare.changeTime}
-              </button>
+              <div class={s.singleActions}>
+                <Show when={props.onSearchAdditional && searchStatus() !== 'found'}>
+                  <button
+                    type="button"
+                    class={s.changeTime}
+                    aria-disabled={searchStatus() !== 'idle' ? 'true' : undefined}
+                    onClick={(event) => {
+                      if (searchStatus() !== 'idle' || !props.onSearchAdditional) return;
+                      const button = event.currentTarget;
+                      void props.onSearchAdditional().then(() => {
+                        if (
+                          !button.isConnected &&
+                          document.activeElement === document.body &&
+                          searchStatus() === 'found'
+                        ) {
+                          compareHeading?.focus({ preventScroll: true });
+                        }
+                      });
+                    }}
+                  >
+                    {t().compare.additional.search}
+                  </button>
+                </Show>
+                <button type="button" class={s.changeTime} onClick={() => props.onChooseTime?.()}>
+                  {t().compare.changeTime}
+                </button>
+              </div>
             </Show>
           </div>
         )}
