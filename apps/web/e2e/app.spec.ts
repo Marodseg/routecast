@@ -33,6 +33,26 @@ test('flujo completo: origen → destino → rutas con riesgo → cambiar hora s
   await expect(page).toHaveURL(/t=\d+/);
 });
 
+test('prueba una hora con menor riesgo para la ruta seleccionada sin cambiar de ruta ni pedir datos', async ({
+  page,
+}) => {
+  const net = await mockNetwork(page);
+  await page.goto('/?from=36.72130,-4.42140,M%C3%A1laga&to=37.17350,-3.59953,Granada&r=A');
+  const later = page.getByRole('button', { name: /Probar/ });
+  await expect(later).toBeVisible();
+  await expect(page.getByText('¿Puedes salir más tarde?')).toBeVisible();
+  await expect(page.getByText(/Ruta A: el riesgo previsto pasa de severo a bajo/)).toBeVisible();
+  const nextTime = (await later.innerText()).replace('Probar ', '');
+  const before = net.external.length;
+  await later.click();
+  const dial = page.getByRole('slider', { name: 'Hora de salida' });
+  await expect(dial).toBeFocused();
+  await expect(dial).toHaveAttribute('aria-valuetext', new RegExp(`Salida: ${nextTime}`));
+  await expect(compareRows(page).filter({ hasText: 'A-45 · A-92' })).toHaveAttribute('aria-pressed', 'true');
+  await expect(later).toHaveCount(0);
+  expect(net.external.slice(before)).toEqual([]);
+});
+
 test('la URL compartida reproduce la consulta sin teclear', async ({ page }) => {
   await mockNetwork(page);
   const t = NOW + 6 * 3_600_000;
@@ -98,4 +118,5 @@ test('Worker caído: rutas y riesgo siguen y se avisa de que no hay avisos ofici
   await page.goto('/?from=36.72130,-4.42140,M%C3%A1laga&to=37.17350,-3.59953,Granada');
   await expect(compareRows(page)).toHaveCount(2);
   await expect(page.getByText('Los avisos oficiales no están disponibles', { exact: false })).toBeVisible();
+  await expect(page.getByRole('button', { name: /Probar/ })).toHaveCount(0);
 });

@@ -39,6 +39,7 @@ export interface DeparturePickerProps {
   /** Texto accesible del valor (incluye el riesgo de la ruta seleccionada). */
   valueText?: (minutes: number) => string;
   disabled?: boolean;
+  onDialRef?: (el: HTMLDivElement) => void;
 }
 
 const DEG_PER_MIN = 0.5; // 30° por hora
@@ -357,7 +358,10 @@ export function DeparturePicker(props: DeparturePickerProps) {
       </Show>
       {/* biome-ignore lint/a11y/useFocusableInteractive: tabindex dinámico (0, o -1 si está deshabilitado) */}
       <div
-        ref={face}
+        ref={(el) => {
+          face = el;
+          props.onDialRef?.(el);
+        }}
         class={s.face}
         classList={{ [s.dragging ?? '']: dragging() }}
         style={{ height: `${FACE_H}px` }}

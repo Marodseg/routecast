@@ -14,6 +14,7 @@ import {
 import type { HourlyWeather, Place, RiskLevelOrUnknown, Route } from '@routecast/shared';
 import type { ProviderError, Warning } from '@routecast/shared/providers';
 import { batch, createEffect, createMemo, createSignal, onCleanup, untrack } from 'solid-js';
+import { findLaterDeparture } from './departureAdvice';
 import type { Services } from './services';
 import {
   daysToCover,
@@ -367,6 +368,48 @@ export function createAppStore(services: Services, opts: StoreOptions = {}) {
    */
   const sameDays = (a: readonly PickerDayLite[], b: readonly PickerDayLite[]) =>
     a.length === b.length && a.every((d, i) => d.startMs === b[i]?.startMs && d.orientative === b[i]?.orientative);
+  const laterDeparture = createMemo(() => {
+    if (phase() !== 'ready' || offline() || weatherPending() || warningsStatus() !== 'ok') return null;
+    const e = selectedEval();
+    if (!e?.ev.points.length || (e.ev.risk.worstLevel !== 2 && e.ev.risk.worstLevel !== 3)) return null;
+    const now = nowMs();
+    const departure = departureMs();
+    const latest = Math.min(
+      dayStart() + pickerMax() * MIN_MS,
+      now + LOW_CONFIDENCE_AFTER_MS - e.view.route.durationS * 1000,
+    );
+    if (departure >= latest) return null;
+    const cells = uniqueCells(e.view.samples.map((p) => p.at));
+    if (
+      cells.some(({ key }) => {
+        const row = weather.get(key);
+        return !row || now - row.fetchedAtMs >= cache.ttlMs;
+      })
+    )
+      return null;
+    const comparable = (ev: Evaluation) =>
+      ev.points.length > 0 &&
+      ev.points.every((p) => !p.outOfHorizon && p.confidence === 'normal' && p.risk.unknownFactors.length === 0);
+    const currentWarnings = warnings();
+    return findLaterDeparture(
+      departure,
+      latest,
+      { worst: e.ev.risk.worstLevel, comparable: comparable(e.ev) },
+      (at) => {
+        const ev = evaluateRoute({ samples: e.view.samples, weather, departureMs: at, nowMs: now });
+        return {
+          worst: ev.risk.worstLevel,
+          comparable: comparable(ev),
+          officialWarning:
+            warningsOnRoute(
+              ev.points.map((p) => p.sample),
+              currentWarnings,
+            ).length > 0,
+        };
+      },
+    );
+  });
+
   const days = createMemo<PickerDayLite[]>(
     () => {
       const start = dayStart();
@@ -481,6 +524,7 @@ export function createAppStore(services: Services, opts: StoreOptions = {}) {
     evaluated,
     ranked,
     selectedEval,
+    laterDeparture,
     bands,
     dayStart,
     days,

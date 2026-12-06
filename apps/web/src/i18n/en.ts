@@ -81,6 +81,11 @@ export const en: Dict = {
       orientative: 'The forecast for this departure is only a guide',
       warning: (id) => `There is an official warning on route ${id}`,
     },
+    later: {
+      title: 'Could you leave later?',
+      change: (id, before, after) => `Route ${id}: forecast risk drops from ${before} to ${after}.`,
+      apply: (when) => `Try ${when}`,
+    },
     kmAtLeast: (km) => `At least ${km} km at high or severe risk`,
     dataUntil: (km) => `Data up to km ${km}`,
     kmHigh: (km) => `${km} km at high or severe risk`,

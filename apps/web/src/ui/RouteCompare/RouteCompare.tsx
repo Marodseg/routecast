@@ -1,4 +1,4 @@
-import type { Factor, RiskLevelOrUnknown } from '@routecast/shared';
+import type { Factor, RiskLevel, RiskLevelOrUnknown } from '@routecast/shared';
 import { For, Show } from 'solid-js';
 import { t } from '../../i18n';
 import { duration } from '../../lib/format';
@@ -39,6 +39,7 @@ export interface RouteCompareProps {
   onSelect?: (id: string) => void;
   loading?: boolean;
   offline?: boolean;
+  later?: { when: string; route: string; before: RiskLevel; after: RiskLevel; apply: () => void };
 }
 
 /** Comparador: tres lecturas por ruta (tiempo, peor nivel, km en riesgo alto) + perfil. Sin nota opaca. */
@@ -83,6 +84,25 @@ export function RouteCompare(props: RouteCompareProps) {
             <span class="label">{t().compare.decision.label}</span>
             <p class={s.decisionTitle}>{info().title}</p>
             <Show when={info().detail}>{(detail) => <p class={s.decisionDetail}>{detail()}</p>}</Show>
+          </div>
+        )}
+      </Show>
+      <Show when={props.later}>
+        {(later) => (
+          <div class={s.later}>
+            <p>
+              <span class="label">{t().compare.later.title}</span>
+              <strong>
+                {t().compare.later.change(
+                  later().route,
+                  t().risk.short[later().before]?.toLocaleLowerCase(t().locale) ?? t().risk.unknown,
+                  t().risk.short[later().after]?.toLocaleLowerCase(t().locale) ?? t().risk.unknown,
+                )}
+              </strong>
+            </p>
+            <button type="button" class={s.tryLater} onClick={() => later().apply()}>
+              {t().compare.later.apply(later().when)}
+            </button>
           </div>
         )}
       </Show>

@@ -80,6 +80,12 @@ export const es = {
       orientative: 'La previsión para esta salida es orientativa',
       warning: (id: string) => `Hay un aviso oficial en la ruta ${id}`,
     },
+    later: {
+      title: '¿Puedes salir más tarde?',
+      change: (id: string, before: string, after: string) =>
+        `Ruta ${id}: el riesgo previsto pasa de ${before} a ${after}.`,
+      apply: (when: string) => `Probar ${when}`,
+    },
     kmAtLeast: (km: number) => `Al menos ${km} km en riesgo alto o severo`,
     dataUntil: (km: number) => `Datos hasta km ${km}`,
     kmHigh: (km: number) => `${km} km en riesgo alto o severo`,

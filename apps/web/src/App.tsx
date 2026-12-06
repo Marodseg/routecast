@@ -74,6 +74,7 @@ export function App(props: { services?: Services }) {
     onCleanup(() => mq?.removeEventListener('change', onChange));
   });
   let mapEl: HTMLDivElement | undefined;
+  let departureDial: HTMLDivElement | undefined;
   /** MapLibre solo cuando aporta algo (hay consulta) o se toca el mapa: la portada carga ligera. */
   const [mapWanted, setMapWanted] = createSignal(false);
   const showMap = () => mapWanted() || (!!store.from() && !!store.to());
@@ -165,6 +166,23 @@ export function App(props: { services?: Services }) {
       };
     }),
   );
+
+  const laterOption = createMemo(() => {
+    const tip = store.laterDeparture();
+    const route = store.selectedEval()?.view.letter;
+    if (!tip || !route) return undefined;
+    return {
+      when: localWhen(tip.at, store.departureMs(), t().locale),
+      route,
+      before: tip.before,
+      after: tip.after,
+      apply: () => {
+        if (store.laterDeparture()?.at !== tip.at) return;
+        store.setDepartureMs(tip.at);
+        departureDial?.focus();
+      },
+    };
+  });
 
   const worstPoint = createMemo(() => {
     const e = store.selectedEval();
@@ -280,6 +298,9 @@ export function App(props: { services?: Services }) {
           bands={store.bands()}
           selected={store.selected() ?? undefined}
           valueText={valueText}
+          onDialRef={(el) => {
+            departureDial = el;
+          }}
         />
       </Show>
 
@@ -384,6 +405,7 @@ export function App(props: { services?: Services }) {
             onSelect={store.setSelected}
             loading={store.weatherPending()}
             offline={store.offline()}
+            later={laterOption()}
           />
 
           <Show when={worstPoint()}>
