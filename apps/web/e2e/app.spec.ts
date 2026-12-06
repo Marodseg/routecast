@@ -120,7 +120,7 @@ test('sin violaciones de accesibilidad con resultados', async ({ page }) => {
 });
 
 test('avisos oficiales: la ruta que cruza la zona en la ventana muestra el aviso y su tramo', async ({ page }) => {
-  await mockNetwork(page);
+  const net = await mockNetwork(page);
   await page.goto('/?from=36.72130,-4.42140,M%C3%A1laga&to=37.17350,-3.59953,Granada&r=A');
   await expect(compareRows(page)).toHaveCount(2);
   const rowA = compareRows(page).filter({ hasText: 'A-45 · A-92' });
@@ -132,6 +132,7 @@ test('avisos oficiales: la ruta que cruza la zona en la ventana muestra el aviso
   await expect(
     page.locator('details').filter({ hasText: '1 aviso en tu ruta' }).getByText('Fuente: AEMET'),
   ).toBeVisible();
+  expect(net.external.filter((url) => url.endsWith('/api/warnings'))).toHaveLength(1);
 });
 
 test('Worker caído: rutas y riesgo siguen y se avisa de que no hay avisos oficiales disponibles', async ({ page }) => {

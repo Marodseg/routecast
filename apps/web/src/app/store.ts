@@ -144,7 +144,9 @@ export function createAppStore(services: Services, opts: StoreOptions = {}) {
   createEffect(() => {
     nowMs();
     const vs = views();
-    if (!vs.length || !ctrl || ctrl.signal.aborted || warningsStatus() === 'loading' || warningsStatus() === 'off')
+    const status = warningsStatus();
+    // La carga inicial (idle) y el refresco manual ya inician su propia petición.
+    if (!vs.length || !ctrl || ctrl.signal.aborted || status === 'idle' || status === 'loading' || status === 'off')
       return;
     if (clock() - warningsAt >= 10 * 60_000) void loadWarnings(vs, ctrl.signal);
   });
@@ -184,6 +186,7 @@ export function createAppStore(services: Services, opts: StoreOptions = {}) {
       setRouteError(null);
       setWeatherError(null);
       setWeatherPartial(false);
+      if (services.warnings) setWarningsStatus('idle');
     });
 
     let res = await services.routing.getRoutes(a.at, b.at, { alternatives: MAX_ROUTES - 1, signal: c.signal });
@@ -243,6 +246,7 @@ export function createAppStore(services: Services, opts: StoreOptions = {}) {
     batch(() => {
       refreshClock();
       setPhase('weather');
+      if (services.warnings) setWarningsStatus('loading');
       setExtending(false);
       setWeatherProgress(null);
       setWeatherError(null);
