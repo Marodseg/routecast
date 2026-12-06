@@ -39,10 +39,22 @@ export function AlertsStrip(props: AlertsStripProps) {
     <Show
       when={!props.unavailable && !props.loading}
       fallback={
-        <p class={s.none} role="status">
-          <Icon name={props.loading ? 'clock' : 'warning'} size={14} />{' '}
-          {props.loading ? t().alerts.loading : t().alerts.unavailable}
-        </p>
+        <div>
+          <p class={s.none} role="status">
+            <Icon name={props.loading ? 'clock' : 'warning'} size={14} />{' '}
+            {props.loading ? t().alerts.loading : t().alerts.unavailable}
+          </p>
+          <Show when={props.unavailable && !props.loading}>
+            <a
+              class={s.officialLink}
+              href="https://www.aemet.es/es/eltiempo/prediccion/avisos"
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              {t().alerts.officialLink}
+            </a>
+          </Show>
+        </div>
       }
     >
       <Show

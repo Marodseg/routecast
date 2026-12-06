@@ -53,6 +53,27 @@ test('prueba una hora con menor riesgo para la ruta seleccionada sin cambiar de 
   expect(net.external.slice(before)).toEqual([]);
 });
 
+test('avisa al caducar la previsión y actualiza sin perder ruta ni hora', async ({ page }) => {
+  const net = await mockNetwork(page);
+  const t = NOW + 60 * 60_000;
+  await page.goto(`/?from=36.72130,-4.42140,M%C3%A1laga&to=37.17350,-3.59953,Granada&t=${t}&r=A`);
+  await expect(page.getByText('Ruta B: menor riesgo previsto')).toBeVisible();
+  await page.clock.setFixedTime(NOW + 31 * 60_000);
+  await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+  const refresh = page.getByRole('button', { name: 'Actualizar previsión' });
+  await expect(refresh).toBeVisible();
+  await expect(page.getByText(/menor riesgo previsto/)).toHaveCount(0);
+  await expect(compareRows(page).filter({ hasText: 'A-45 · A-92' })).toContainText('Previsión anterior');
+  const before = net.external.length;
+  await refresh.click();
+  await expect(page.getByText('Ruta B: menor riesgo previsto')).toBeVisible();
+  await expect(refresh).toHaveCount(0);
+  await expect(compareRows(page).filter({ hasText: 'A-45 · A-92' })).toHaveAttribute('aria-pressed', 'true');
+  await expect(page).toHaveURL(new RegExp(`t=${t}`));
+  expect(net.external.slice(before).some((u) => /valhalla|osrm/.test(u))).toBe(false);
+  expect(net.external.slice(before).some((u) => u.startsWith('api.open-meteo.com'))).toBe(true);
+});
+
 test('la URL compartida reproduce la consulta sin teclear', async ({ page }) => {
   await mockNetwork(page);
   const t = NOW + 6 * 3_600_000;
@@ -118,5 +139,8 @@ test('Worker caído: rutas y riesgo siguen y se avisa de que no hay avisos ofici
   await page.goto('/?from=36.72130,-4.42140,M%C3%A1laga&to=37.17350,-3.59953,Granada');
   await expect(compareRows(page)).toHaveCount(2);
   await expect(page.getByText('Los avisos oficiales no están disponibles', { exact: false })).toBeVisible();
+  const official = page.getByRole('link', { name: 'Ver avisos en AEMET' });
+  await expect(official).toHaveAttribute('href', 'https://www.aemet.es/es/eltiempo/prediccion/avisos');
+  await expect(official).toHaveAttribute('rel', /noreferrer/);
   await expect(page.getByRole('button', { name: /Probar/ })).toHaveCount(0);
 });

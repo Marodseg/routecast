@@ -274,6 +274,48 @@ describe('store: previsión en dos fases', () => {
     });
   });
 
+  it('caduca las lecturas en pantalla y actualiza sin pedir otra ruta ni cambiar la selección', async () => {
+    let now = NOW;
+    const getHourly = vi.fn(
+      async (cs: readonly WeatherCell[]): Promise<Result<HourlyWeather[]>> => ({
+        ok: true,
+        value: cs.map((c) => ({ ...shortSeries(c.key, 180), fetchedAtMs: now })),
+      }),
+    );
+    const getRoutes = vi.fn(async () => ({ ok: true as const, value: [route(), { ...route(), id: 'B' }] }));
+    await createRoot(async (dispose) => {
+      const base = services(getRoutes);
+      const s = createAppStore(
+        { ...base, weather: { id: 'w', getHourly } },
+        { now: () => now, cache: new WeatherCache(() => now, 30 * 60_000, false) },
+      );
+      s.setFrom(A);
+      s.setTo(B);
+      await s.load();
+      s.setSelected('B');
+      const departure = s.departureMs();
+      expect(s.expiredRoutes().size).toBe(0);
+      now += 30 * 60_000;
+      s.refreshClock();
+      expect([...s.expiredRoutes()]).toEqual(['A', 'B']);
+      const validDeparture = s.departureMs();
+      expect(validDeparture).toBeGreaterThanOrEqual(departure);
+
+      getHourly.mockImplementationOnce(async () => ({ ok: false, error: { kind: 'unavailable' } }));
+      await s.refreshWeather();
+      expect(s.weatherError()).toMatchObject({ kind: 'unavailable' });
+      expect(s.expiredRoutes().size).toBe(2);
+
+      await s.refreshWeather();
+      expect(s.expiredRoutes().size).toBe(0);
+      expect(s.weatherError()).toBeNull();
+      expect(s.selected()).toBe('B');
+      expect(s.departureMs()).toBe(validDeparture);
+      expect(getRoutes).toHaveBeenCalledOnce();
+      dispose();
+    });
+  });
+
   it('una ampliación abortada no tapa la siguiente ni borra su estado pendiente', async () => {
     const expansions: ((result: Result<HourlyWeather[]>) => void)[] = [];
     const getHourly = (cs: readonly WeatherCell[], opts: { forecastDays?: number }) =>

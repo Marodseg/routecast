@@ -1,4 +1,5 @@
 import {
+  cellKey,
   cumulativeDistancesM,
   type Evaluation,
   evaluateRoute,
@@ -132,7 +133,8 @@ export function createAppStore(services: Services, opts: StoreOptions = {}) {
     });
   }
 
-  const tick = setInterval(() => setNowMs(clock()), 60_000);
+  const refreshClock = () => setNowMs(clock());
+  const tick = setInterval(refreshClock, 60_000);
   onCleanup(() => clearInterval(tick));
 
   let ctrl: AbortController | undefined;
@@ -227,18 +229,44 @@ export function createAppStore(services: Services, opts: StoreOptions = {}) {
     // Los avisos van en paralelo: no retrasan la previsión ni la bloquean si el Worker no responde.
     void loadWarnings(next, c.signal);
 
+    await loadWeather(next, c, false);
+  }
+
+  /** Actualiza únicamente la previsión. Si la red falla se conserva la última lectura, identificada como anterior. */
+  async function refreshWeather(): Promise<void> {
+    const next = views();
+    if (phase() !== 'ready' || !next.length) return;
+    if (offline()) return load();
+    ctrl?.abort();
+    const c = new AbortController();
+    ctrl = c;
+    batch(() => {
+      refreshClock();
+      setPhase('weather');
+      setExtending(false);
+      setWeatherProgress(null);
+      setWeatherError(null);
+      setWeatherPartial(false);
+    });
+    void loadWarnings(next, c.signal);
+    await loadWeather(next, c, true);
+  }
+
+  async function loadWeather(next: RouteView[], c: AbortController, refresh: boolean): Promise<void> {
     // Celdas únicas de todas las rutas: una sola tanda de peticiones (ARCHITECTURE §4.2).
     const cells = uniqueCells(next.flatMap((v) => v.samples.map((s) => s.at)));
     routeCells = cells;
     longestMs = Math.max(...next.map((v) => v.route.durationS)) * 1000;
-    const cached = await cache.getMany(cells.map((x) => x.key));
-    if (c.signal.aborted) return;
-    // Lo guardado vale aunque sea más corto que el horizonte: cubre la salida elegida y es respaldo si la red falla.
-    for (const [k, h] of cached) weather.set(k, h);
+    if (!refresh) {
+      const cached = await cache.getMany(cells.map((x) => x.key));
+      if (c.signal.aborted) return;
+      // Lo guardado puede cubrir esta salida aunque no el horizonte entero.
+      for (const [k, h] of cached) weather.set(k, h);
+    }
 
     // Fase 1: solo los días que necesita la salida elegida (con carga, la latencia crece con celdas × días).
     const quickUntil = untrack(departureMs) + longestMs + 2 * 3_600_000;
-    const missing = cells.filter((x) => lastStamp(x.key) < quickUntil);
+    const missing = refresh ? cells : cells.filter((x) => lastStamp(x.key) < quickUntil);
     const have = cells.length - missing.length;
     setWeatherProgress({ done: have, total: cells.length });
     if (missing.length) {
@@ -255,7 +283,10 @@ export function createAppStore(services: Services, opts: StoreOptions = {}) {
         void cache.putMany(w.value);
       }
       // Lo que falte (lote fallido) sigue con la serie guardada si la había.
-      const uncovered = missing.filter((x) => lastStamp(x.key) < quickUntil).length;
+      const refreshed = refresh && w.ok ? new Set(w.value.map((h) => h.cell)) : null;
+      const uncovered = missing.filter(
+        (x) => lastStamp(x.key) < quickUntil || (refresh && !refreshed?.has(x.key)),
+      ).length;
       if (!w.ok && uncovered === missing.length && have === 0) setWeatherError(w.error);
       else if (uncovered > 0) setWeatherPartial(true);
     }
@@ -265,7 +296,8 @@ export function createAppStore(services: Services, opts: StoreOptions = {}) {
       setPhase('ready');
     });
     // Fase 2, en segundo plano: el resto de la semana (bandas del dial y otros días).
-    void extend(c);
+    // Tras un fallo del refresco manual no relanzamos automáticamente el lote grande.
+    if (!refresh || (!weatherError() && !weatherPartial())) void extend(c);
   }
 
   /** Último sello de la serie de una celda (−∞ si no hay). */
@@ -332,6 +364,21 @@ export function createAppStore(services: Services, opts: StoreOptions = {}) {
     ).map((x) => x.e),
   );
 
+  const expiredRoutes = createMemo(() => {
+    weatherVersion();
+    const now = nowMs();
+    return new Set(
+      views()
+        .filter((view) =>
+          view.samples.some((point) => {
+            const row = weather.get(cellKey(point.at));
+            return !!row && now - row.fetchedAtMs >= cache.ttlMs;
+          }),
+        )
+        .map((view) => view.letter),
+    );
+  });
+
   /** Hasta dónde llega la previsión de todas las celdas de las rutas actuales. */
   const coveredUntil = createMemo(() => {
     weatherVersion();
@@ -350,7 +397,7 @@ export function createAppStore(services: Services, opts: StoreOptions = {}) {
   // Si la fase 2 falló y se elige un día sin previsión, se vuelve a intentar al elegirlo.
   createEffect(() => {
     const dep = departureMs();
-    if (phase() !== 'ready' || !ctrl || untrack(extending)) return;
+    if (phase() !== 'ready' || !ctrl || untrack(extending) || untrack(weatherError)) return;
     if (dep + longestMs + 3_600_000 > untrack(coveredUntil)) void extend(ctrl);
   });
 
@@ -525,6 +572,7 @@ export function createAppStore(services: Services, opts: StoreOptions = {}) {
     ranked,
     selectedEval,
     laterDeparture,
+    expiredRoutes,
     bands,
     dayStart,
     days,
@@ -539,6 +587,8 @@ export function createAppStore(services: Services, opts: StoreOptions = {}) {
     setDepartureMinutes,
     setDepartureDay,
     load,
+    refreshWeather,
+    refreshClock,
     swap: () => {
       const a = from();
       batch(() => {

@@ -135,6 +135,7 @@ Reglas de honestidad:
 ### Principios
 - El **día y la hora de salida** son la interacción principal. Una fila elige el día (hoy y los seis siguientes, dentro de la previsión horaria); el dial sigue eligiendo la hora y la ruta se repinta en vivo. A partir del día que cruza las ~48 h, la fila y una nota dicen que el detalle horario es orientativo y puede cambiar. Mañana, dentro de esas 48 h, no lleva ese aviso.
 - Si la ruta seleccionada tiene riesgo previsto alto o severo, se comprueban hasta seis salidas posteriores, de hora en hora, con los datos ya cargados. Solo se ofrece la primera con un nivel menor si la previsión de todo el recorrido está completa y reciente y no hay un aviso oficial que afecte a esa alternativa en la hora de paso. El usuario decide si prueba la hora.
+- A los 30 minutos, la previsión que sigue en pantalla se marca como anterior y deja de destacar rutas. Se puede actualizar sin perder la selección ni pedir otra ruta. Si la actualización falla, se conserva la última lectura con su aviso.
 - Colores + iconos + texto (daltónicos). Leyenda siempre visible.
 - Texto claro: "17:10 · A-92 km 41 · rachas 78 km/h (viento cruzado 62 km/h)".
 - Atribuciones en pie, siempre visibles (§ PROVIDERS).

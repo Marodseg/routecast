@@ -71,7 +71,11 @@ export function App(props: { services?: Services }) {
   onMount(() => {
     const onChange = (e: MediaQueryListEvent) => setDesktop(e.matches);
     mq?.addEventListener('change', onChange);
-    onCleanup(() => mq?.removeEventListener('change', onChange));
+    document.addEventListener('visibilitychange', store.refreshClock);
+    onCleanup(() => {
+      mq?.removeEventListener('change', onChange);
+      document.removeEventListener('visibilitychange', store.refreshClock);
+    });
   });
   let mapEl: HTMLDivElement | undefined;
   let departureDial: HTMLDivElement | undefined;
@@ -151,6 +155,7 @@ export function App(props: { services?: Services }) {
         ...(cause ? { cause } : {}),
         ...(beyond ? { dataUntilKm: Math.round(beyond.sample.kmFromStart) } : {}),
         forecastGap,
+        expired: store.expiredRoutes().has(view.letter),
         orientative: ev.points.some((p) => p.confidence === 'low'),
         kmHigh: forecastGap || beyond ? Math.floor(ev.risk.kmAtLevel2Plus) : Math.round(ev.risk.kmAtLevel2Plus),
         profile: ev.risk.segments,
@@ -338,7 +343,11 @@ export function App(props: { services?: Services }) {
         <Show when={store.weatherError()}>
           <p class={s.warn}>
             <Icon name="warning" size={14} />{' '}
-            {store.weatherError()?.kind === 'rate_limited' ? t().status.rateLimited : t().status.weatherDown}
+            {store.weatherError()?.kind === 'rate_limited'
+              ? t().status.rateLimited
+              : store.expiredRoutes().size
+                ? t().status.refreshFailed
+                : t().status.weatherDown}
           </p>
         </Show>
         <Show when={store.offline()}>
@@ -398,6 +407,24 @@ export function App(props: { services?: Services }) {
               loading={store.warningsStatus() === 'loading'}
               distant={store.departureMs() - store.nowMs() > LOW_CONFIDENCE_AFTER_MS}
             />
+          </Show>
+          <Show
+            when={!store.weatherPending() && !store.offline() && (store.expiredRoutes().size || store.weatherError())}
+          >
+            <div class={s.refreshForecast}>
+              <Show when={store.expiredRoutes().size > 0}>
+                <p>{t().status.stale}</p>
+              </Show>
+              <button
+                type="button"
+                onClick={() => {
+                  void store.refreshWeather();
+                  departureDial?.focus();
+                }}
+              >
+                {t().status.refreshForecast}
+              </button>
+            </div>
           </Show>
           <RouteCompare
             routes={compare()}

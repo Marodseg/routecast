@@ -23,6 +23,7 @@ export interface CompareRoute {
   dataUntilKm?: number;
   /** Falta al menos una variable o un punto, aunque haya riesgo medible en otros tramos. */
   forecastGap?: boolean;
+  expired?: boolean;
   orientative?: boolean;
   kmHigh: number;
   profile: ProfileSegment[];
@@ -50,6 +51,8 @@ export function RouteCompare(props: RouteCompareProps) {
     if (props.offline) return props.routes.length > 1 ? { title: copy.offline } : null;
     const d = routeDecision(props.routes);
     switch (d?.kind) {
+      case 'expired':
+        return null; // La app muestra el estado y la acción inmediatamente sobre la comparación.
       case 'incomplete':
         return { title: copy.incomplete };
       case 'orientative':
@@ -141,6 +144,12 @@ export function RouteCompare(props: RouteCompareProps) {
                 >
                   <span class={[s.risk, s.reveal].join(' ')}>
                     <RiskChip level={r.worst} short noIcon />
+                    <Show when={r.expired}>
+                      <span class={s.cause}>
+                        <Icon name="clock" size={13} />
+                        {t().compare.previous}
+                      </span>
+                    </Show>
                     <Show when={r.cause}>
                       {(c) => (
                         <span class={s.cause}>
