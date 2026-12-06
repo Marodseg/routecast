@@ -101,6 +101,39 @@ test('si solo hay una ruta, explica que se puede probar otra hora', async ({ pag
   await expect(page.getByRole('slider', { name: 'Hora de salida' })).toBeFocused();
 });
 
+test('cambia de carretera desde la comparación, sin cambiar hora ni pedir otras rutas', async ({ page }) => {
+  const net = await mockNetwork(page);
+  await page.goto('/?from=36.72130,-4.42140,M%C3%A1laga&to=37.17350,-3.59953,Granada&r=A');
+  const alternative = page.getByRole('button', { name: 'Cambiar a la ruta B' });
+  await expect(alternative).toBeVisible();
+  const dial = page.getByRole('slider', { name: 'Hora de salida' });
+  const hour = await dial.getAttribute('aria-valuenow');
+  const before = net.external.length;
+  await alternative.click();
+  await expect(compareRows(page).filter({ hasText: 'A-7 · A-44' })).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByText(/^Ruta elegida: B/)).toBeFocused();
+  await expect(dial).toHaveAttribute('aria-valuenow', hour ?? '');
+  await expect(alternative).toHaveCount(0);
+  expect(net.external.slice(before).some((u) => /valhalla|osrm/.test(u))).toBe(false);
+});
+
+test('la sección de fenómenos sigue ahí si solo hay poca visibilidad', async ({ page, isMobile }) => {
+  await mockNetwork(page, { visibilityOnly: true, gustWindow: [0, 0] });
+  await page.goto('/?from=36.72130,-4.42140,M%C3%A1laga&to=37.17350,-3.59953,Granada&r=A');
+  const hazards = page.getByRole('region', { name: 'Fenómenos previstos en la ruta A' });
+  await expect(hazards.getByRole('listitem')).toHaveCount(1);
+  await expect(hazards).toContainText('Visibilidad de 220 m');
+  await hazards.getByRole('button', { name: 'Ver en el mapa: Poca visibilidad' }).click();
+  if (isMobile) await expect(page.locator('[data-snap="half"]')).toHaveCount(1);
+});
+
+test('si no hay riesgos destacados, muestra igualmente el detalle de la ruta', async ({ page }) => {
+  await mockNetwork(page, { gustWindow: [0, 0] });
+  await page.goto('/?from=36.72130,-4.42140,M%C3%A1laga&to=37.17350,-3.59953,Granada&r=A');
+  const hazards = page.getByRole('region', { name: 'Fenómenos previstos en la ruta A' });
+  await expect(hazards).toContainText('No hay fenómenos que destaquen con esta previsión');
+});
+
 test('la URL compartida reproduce la consulta sin teclear', async ({ page }) => {
   await mockNetwork(page);
   const t = NOW + 6 * 3_600_000;

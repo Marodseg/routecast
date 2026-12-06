@@ -17,6 +17,7 @@ const ANTEQUERA = ZONES.find((z) => z.code === '612901')?.polygons ?? [];
 export interface MockOptions {
   routing?: 'ok' | 'down' | 'single';
   mixedHazards?: boolean;
+  visibilityOnly?: boolean;
   weather?: 'ok' | 'down' | 'rate_limited';
   /** Ventana UTC con rachas fuertes del oeste en el entorno de Antequera (ruta A). */
   gustWindow?: [number, number];
@@ -46,7 +47,7 @@ const MALAGA = {
 };
 
 /** Previsión sintética por celda: calma salvo rachas fuertes del oeste cerca de Antequera en `gustWindow`. */
-function openMeteo(url: URL, gustWindow: [number, number], mixedHazards = false) {
+function openMeteo(url: URL, gustWindow: [number, number], mixedHazards = false, visibilityOnly = false) {
   const lats = (url.searchParams.get('latitude') ?? '').split(',').map(Number);
   const lngs = (url.searchParams.get('longitude') ?? '').split(',').map(Number);
   const start = Date.UTC(2026, 9, 10) / 1000;
@@ -68,7 +69,7 @@ function openMeteo(url: URL, gustWindow: [number, number], mixedHazards = false)
         wind_gusts_10m: gust,
         wind_direction_10m: time.map(() => 290),
         temperature_2m: time.map(() => 18),
-        visibility: time.map(() => (mixedHazards ? 80 : 20000)),
+        visibility: time.map(() => (mixedHazards ? 80 : visibilityOnly ? 220 : 20000)),
         cape: time.map(() => 0),
       },
     };
@@ -113,7 +114,7 @@ export async function mockNetwork(page: Page, o: MockOptions = {}): Promise<NetL
           body: '',
         });
       }
-      return json(route, openMeteo(url, gustWindow, o.mixedHazards));
+      return json(route, openMeteo(url, gustWindow, o.mixedHazards, o.visibilityOnly));
     }
     if (url.host === 'api.routecast.test' && url.pathname === '/api/warnings') {
       if (o.warnings === 'down') return json(route, { error: 'unavailable' }, 503);

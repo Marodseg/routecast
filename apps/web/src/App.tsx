@@ -1,5 +1,5 @@
 import { LOW_CONFIDENCE_AFTER_MS } from '@routecast/core';
-import type { Place } from '@routecast/shared';
+import type { LatLng, Place } from '@routecast/shared';
 import {
   batch,
   createEffect,
@@ -91,6 +91,18 @@ export function App(props: { services?: Services }) {
   });
   let mapEl: HTMLDivElement | undefined;
   let departureDial: HTMLDivElement | undefined;
+  const [mapFocus, setMapFocus] = createSignal<{ at: LatLng; route: string; departure: number }>();
+  const activeMapFocus = () => {
+    const focus = mapFocus();
+    return focus?.route === store.selected() && focus?.departure === store.departureMs() ? focus : undefined;
+  };
+  const showWeatherPoint = (at: LatLng) => {
+    const route = store.selected();
+    if (!route) return;
+    if (!desktop()) setSnap('half');
+    setMapFocus({ at, route, departure: store.departureMs() });
+    queueMicrotask(() => mapEl?.focus({ preventScroll: true }));
+  };
   /** MapLibre solo cuando aporta algo (hay consulta) o se toca el mapa: la portada carga ligera. */
   const [mapWanted, setMapWanted] = createSignal(false);
   const showMap = () => mapWanted() || (!!store.from() && !!store.to());
@@ -104,7 +116,12 @@ export function App(props: { services?: Services }) {
     if (url.route) store.setSelected(url.route);
   });
 
-  createEffect(on([store.from, store.to], () => void store.load()));
+  createEffect(
+    on([store.from, store.to], () => {
+      setMapFocus(undefined);
+      void store.load();
+    }),
+  );
 
   createEffect(() => {
     const q = writeUrl({
@@ -454,6 +471,7 @@ export function App(props: { services?: Services }) {
             onSelect={store.setSelected}
             loading={store.weatherPending()}
             offline={store.offline()}
+            officialWarningsReady={store.warningsStatus() === 'ok'}
             onChooseTime={() => departureDial?.focus()}
             later={laterOption()}
           />
@@ -471,73 +489,70 @@ export function App(props: { services?: Services }) {
             </button>
           </Show>
 
-          <Show when={worstPoint()}>
-            {(p) => (
-              <section
-                class={`${s.readout} plate`}
-                aria-label={t().route.worstPoint(
-                  store.selected() ?? '',
-                  localWhen(p().sample.etaMs, store.departureMs(), t().locale),
-                )}
-              >
-                <div>
-                  <span class="label">{t().route.worstShort(store.selected() ?? '')}</span>
-                  <Show when={causeOf(p(), t())}>
-                    {(c) => (
-                      <p class={s.cause}>
-                        <RiskChip level={p().risk.level} short />
-                        <span>
-                          <Icon name={c().factor} size={16} />
-                          {c().label}
-                        </span>
-                      </p>
-                    )}
-                  </Show>
-                  <p class={s.big}>{explainFactor(p(), t())}</p>
-                  <p class={s.where}>
-                    {t().explain.at(
-                      localWhen(p().sample.etaMs, store.departureMs(), t().locale),
-                      Math.round(p().sample.kmFromStart),
-                    )}
-                  </p>
-                </div>
-                <Show when={p().risk.values.windFromDeg !== undefined && p().risk.values.windFromDeg !== null}>
-                  <RoadWind
-                    headingDeg={p().sample.headingDeg}
-                    windFromDeg={p().risk.values.windFromDeg ?? Number.NaN}
-                    gustKmH={p().risk.values.gustsKmH ?? Number.NaN}
-                    level={p().risk.factors.crosswind}
-                    size={104}
-                  />
-                </Show>
+          <Show when={store.selectedEval()}>
+            {(e) => (
+              <section class={s.hazardDetail} aria-label={t().compare.hazardsOnRoute(e().view.letter)}>
+                <h2>{t().compare.hazardsOnRoute(e().view.letter)}</h2>
+                <Switch>
+                  <Match when={store.weatherPending()}>
+                    <p>{t().compare.pending}</p>
+                  </Match>
+                  <Match when={selectedHazards().length === 0}>
+                    <p>
+                      {store.offline() ||
+                      store.expiredRoutes().has(e().view.letter) ||
+                      e().ev.points.length === 0 ||
+                      e().ev.points.some((p) => p.outOfHorizon || p.risk.unknownFactors.length > 0)
+                        ? t().compare.hazardsIncomplete
+                        : t().compare.hazardsNone}
+                    </p>
+                  </Match>
+                  <Match when={selectedHazards().length > 0}>
+                    <ol>
+                      <For each={selectedHazards()}>
+                        {({ factor, level, point }) => (
+                          <li>
+                            <span>
+                              <Icon name={factor} size={16} />
+                              <strong>{hazardLabel(factor, point, t())}</strong>
+                              <small>{explainFactor(point, t(), factor)}</small>
+                            </span>
+                            <RiskChip level={level} short noIcon />
+                            <div class={s.hazardLocation}>
+                              <p>
+                                {t().explain.at(
+                                  localWhen(point.sample.etaMs, store.departureMs(), t().locale),
+                                  Math.round(point.sample.kmFromStart),
+                                )}
+                              </p>
+                              <button
+                                type="button"
+                                class={s.hazardMap}
+                                onClick={() => showWeatherPoint(point.sample.at)}
+                                aria-label={t().compare.showHazard(hazardLabel(factor, point, t()))}
+                              >
+                                {t().compare.showMap}
+                              </button>
+                            </div>
+                            <Show when={factor === 'crosswind' && point.risk.values.windFromDeg != null}>
+                              <div class={s.hazardWind}>
+                                <RoadWind
+                                  headingDeg={point.sample.headingDeg}
+                                  windFromDeg={point.risk.values.windFromDeg ?? Number.NaN}
+                                  gustKmH={point.risk.values.gustsKmH ?? Number.NaN}
+                                  level={level}
+                                  size={88}
+                                />
+                              </div>
+                            </Show>
+                          </li>
+                        )}
+                      </For>
+                    </ol>
+                  </Match>
+                </Switch>
               </section>
             )}
-          </Show>
-
-          <Show when={!store.weatherPending() && selectedHazards().length > 1}>
-            <section class={s.hazardDetail} aria-label={t().compare.hazardsOnRoute(store.selected() ?? '')}>
-              <h2>{t().compare.hazardsOnRoute(store.selected() ?? '')}</h2>
-              <ol>
-                <For each={selectedHazards()}>
-                  {({ factor, level, point }) => (
-                    <li>
-                      <span>
-                        <Icon name={factor} size={16} />
-                        <strong>{hazardLabel(factor, point, t())}</strong>
-                        <small>{explainFactor(point, t(), factor)}</small>
-                      </span>
-                      <RiskChip level={level} short noIcon />
-                      <p>
-                        {t().explain.at(
-                          localWhen(point.sample.etaMs, store.departureMs(), t().locale),
-                          Math.round(point.sample.kmFromStart),
-                        )}
-                      </p>
-                    </li>
-                  )}
-                </For>
-              </ol>
-            </section>
           </Show>
 
           <Show when={!store.weatherPending() && store.selectedEval()}>
@@ -573,6 +588,7 @@ export function App(props: { services?: Services }) {
             selected={store.selected()}
             onSelect={store.setSelected}
             worst={worstPoint()?.sample.at ?? null}
+            focus={activeMapFocus()}
             dark={effectiveTheme() === 'dark'}
             padding={() =>
               desktop() ? { top: 48, right: 48, bottom: 48, left: 468 } : { top: 40, right: 32, bottom: 320, left: 32 }

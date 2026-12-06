@@ -21,6 +21,7 @@ export interface RouteMapProps {
   selected: string | null;
   onSelect: (letter: string) => void;
   worst?: LatLng | null;
+  focus?: { at: LatLng };
   dark: boolean;
   /** Huecos ocupados por paneles flotantes, para encuadrar las rutas en la zona visible. */
   padding: () => { top: number; right: number; bottom: number; left: number };
@@ -119,11 +120,12 @@ export function RouteMap(props: RouteMapProps) {
       if (mid) badges.push(point(mid, { letter: r.letter, sel }));
     }
     const sel = props.routes.find((r) => r.letter === props.selected);
+    const marked = props.focus?.at ?? props.worst;
     return {
       segments: fc(segs),
       badges: fc(badges),
       ticks: fc((sel?.ticks ?? []).map((tk) => point(tk.at, { label: tk.label }))),
-      worst: fc(props.worst ? [point(props.worst, {})] : []),
+      worst: fc(marked ? [point(marked, {})] : []),
     };
   };
 
@@ -318,8 +320,8 @@ export function RouteMap(props: RouteMapProps) {
         map.on('mouseleave', 'route-hit', () => {
           if (map) map.getCanvas().style.cursor = '';
         });
-        setReady(true);
         fit(null);
+        setReady(true);
       });
     } catch {
       if (!ctrl.signal.aborted) setFailed(true);
@@ -357,6 +359,18 @@ export function RouteMap(props: RouteMapProps) {
       (sel) => ready() && sel && fit(sel),
       { defer: true },
     ),
+  );
+
+  createEffect(
+    on([ready, () => props.focus], ([loaded, focus]) => {
+      if (!loaded || !map || !focus) return;
+      map.easeTo({
+        center: [focus.at.lng, focus.at.lat],
+        padding: props.padding(),
+        zoom: Math.min(12, Math.max(10, map.getZoom())),
+        duration: reducedMotion() ? 0 : 550,
+      });
+    }),
   );
 
   // Tema → estilo recoloreado + capas propias.

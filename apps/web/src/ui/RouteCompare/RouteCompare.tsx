@@ -41,12 +41,15 @@ export interface RouteCompareProps {
   onSelect?: (id: string) => void;
   loading?: boolean;
   offline?: boolean;
+  officialWarningsReady?: boolean;
   onChooseTime?: () => void;
   later?: { when: string; route: string; before: RiskLevel; after: RiskLevel; apply: () => void };
 }
 
 /** Comparador: tres lecturas por ruta (tiempo, peor nivel, km en riesgo alto) + perfil. Sin nota opaca. */
 export function RouteCompare(props: RouteCompareProps) {
+  let choiceSummary: HTMLParagraphElement | undefined;
+  const picked = () => props.routes.find((r) => r.id === props.selected);
   const summary = () => {
     if (props.loading) return null;
     const copy = t().compare.decision;
@@ -67,11 +70,13 @@ export function RouteCompare(props: RouteCompareProps) {
       case 'similar':
         return {
           title: copy.similar,
+          alternative: d.hasTimeDifference && !d.fastest.alerts ? d.fastest.id : undefined,
           detail: d.hasTimeDifference ? copy.fastest(d.fastest.id, duration(d.fastest.durationMin)) : copy.similarTime,
         };
       case 'tradeoff':
         return {
           title: d.tied ? copy.tiedRisk(d.route.id) : copy.lowerRisk(d.route.id),
+          alternative: d.route.id,
           detail:
             d.extraMinutes > 0
               ? copy.extra(d.fastest.id, duration(d.extraMinutes))
@@ -92,6 +97,54 @@ export function RouteCompare(props: RouteCompareProps) {
             <span class="label">{t().compare.decision.label}</span>
             <p class={s.decisionTitle}>{info().title}</p>
             <Show when={info().detail}>{(detail) => <p class={s.decisionDetail}>{detail()}</p>}</Show>
+            <Show when={picked()}>
+              {(route) => (
+                <p
+                  class={s.picked}
+                  tabIndex={-1}
+                  ref={(el) => {
+                    choiceSummary = el;
+                  }}
+                >
+                  {t().compare.decision.selected(route().id, duration(route().durationMin))}
+                  <Show
+                    when={
+                      !props.offline &&
+                      !route().expired &&
+                      !route().forecastGap &&
+                      route().dataUntilKm === undefined &&
+                      route().kmHigh > 0
+                    }
+                  >
+                    {' '}
+                    {t().compare.decision.selectedRisk(route().kmHigh)}
+                  </Show>
+                </p>
+              )}
+            </Show>
+            <Show
+              when={
+                props.onSelect &&
+                props.officialWarningsReady &&
+                info().alternative &&
+                info().alternative !== props.selected
+                  ? info().alternative
+                  : undefined
+              }
+            >
+              {(id) => (
+                <button
+                  type="button"
+                  class={s.changeTime}
+                  onClick={() => {
+                    props.onSelect?.(id());
+                    queueMicrotask(() => choiceSummary?.focus({ preventScroll: true }));
+                  }}
+                >
+                  {t().compare.decision.choose(id())}
+                </button>
+              )}
+            </Show>
             <Show when={props.routes.length === 1 && !props.offline && props.onChooseTime}>
               <button type="button" class={s.changeTime} onClick={() => props.onChooseTime?.()}>
                 {t().compare.changeTime}
